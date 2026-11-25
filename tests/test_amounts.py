@@ -23,6 +23,8 @@ from advisor.amounts import stated_amounts, unstated_price_filters
         ("a laptop around 2k", {2000, 2}),
         ("a laptop around 2 k", {2000}),
         ("a laptop around 2.5k", {2500, 2.5}),
+        ("a laptop around 2,5k", {2500}),
+        ("under 2K", {2000}),
         ("between 100 and 250", {100, 250}),
         ("from about 200 up to 549", {200, 549}),
         ("a 13 inch laptop", {13}),
@@ -95,7 +97,7 @@ def test_thousand_forms_keep_the_filter():
     assert unstated_price_filters("up to 1,5 euros", {"max_price": 1.5}) == {}
 
 
-@pytest.mark.parametrize("bad", ["50", True, None, float("nan"), float("inf"), [50]])
+@pytest.mark.parametrize("bad", ["50", True, None, float("nan"), float("inf"), [50], 10**400])
 def test_values_that_are_not_real_numbers_are_left_alone(bad):
     assert unstated_price_filters("cheap", {"max_price": bad}) == {}
     assert unstated_price_filters("cheap", {"min_price": bad}) == {}

@@ -38,7 +38,12 @@ def stated_amounts(question: str) -> frozenset[float]:
 
 
 def _real_number(v: Any) -> TypeGuard[float]:
-    return isinstance(v, int | float) and not isinstance(v, bool) and math.isfinite(v)
+    if not isinstance(v, int | float) or isinstance(v, bool):
+        return False
+    try:
+        return math.isfinite(float(v))
+    except OverflowError:  # an integer too large for a float: the tool answers
+        return False
 
 
 def unstated_price_filters(question: str, arguments: Mapping[str, Any]) -> dict[str, float]:

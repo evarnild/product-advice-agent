@@ -628,6 +628,7 @@ def test_a_second_search_is_checked_against_the_same_question():
         [
             call({"max_price": 80}, cid="a"),
             call({"max_price": 600}, cid="b"),
+            call({"max_price": 80}, cid="c"),
             final("ok"),
         ]
     )
@@ -636,6 +637,20 @@ def test_a_second_search_is_checked_against_the_same_question():
     assert isinstance(first, list)
     second = json.loads(tool_results_sent(fake.requests[2])[0].content)
     assert second["ignored_filters"] == {"max_price": 600}
+    third = json.loads(tool_results_sent(fake.requests[3])[0].content)
+    assert isinstance(third, list)
+    assert [r["id"] for r in third] == ["P-002"]
+
+
+def test_a_number_too_large_for_a_float_does_not_end_the_run():
+    fake = ScriptedModelClient(
+        [call({"max_price": 10**400}), call({"max_price": 10**400}, cid="b"), final("ok")]
+    )
+    result = run_agent("Cheap phones?", fake, [search_tool(CAT)], NoopTracer())
+    (res,) = tool_results_sent(fake.requests[1])
+    assert res.is_error
+    assert res.content == "error: tool failed (OverflowError)"
+    assert result.answer == "ok"
 
 
 def test_a_bad_argument_still_gives_its_error_string():

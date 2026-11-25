@@ -578,3 +578,14 @@ this line is the implementer's to edit. -->
 - Resolved by keeping both sides: the Architecture line describes §31's ask-once-to-search and §33's price-filter drop; `run_agent` keeps §31's `searched`/`asked` loop and passes `question` (`_execute(c, by_name, tracer, question)`); both sides' tests kept.
 - Two §33 tests (`test_other_tools_are_never_touched`, `test_unknown_tool_is_unchanged`) got one more scripted `final("ok")`, because §31 now asks once to search after a text reply with no search; their assertions are unchanged.
 - `npm run verify`: 1000 passed.
+
+### Phase 5 — round 4 rework (2026-11-25)
+
+- Finding 1: `amounts._real_number` returns False when `float(v)` overflows (an integer such as `10**400`), so the tool's own validation answers: `error: tool failed (OverflowError)`, `is_error` True, the run goes on. Test `test_a_number_too_large_for_a_float_does_not_end_the_run` (`tests/test_agent.py`); `10**400` added to `bad` in `tests/test_amounts.py`.
+- Finding 2: the second-search test now has a third search with a stated `max_price: 80` that keeps its cap (plain list, P-002).
+- Findings 3 and 4: `("a laptop around 2,5k", {2500})` and `("under 2K", {2000})` added to `test_stated_amounts_reads_digits`.
+- Finding 5: `src/advisor/amounts.py` added to the core-path list in `scripts/intent-check-lib.test.mjs`.
+- Finding 6 not implemented, as the owner said.
+- Mutants (copy-backup, applied, run, restored by copy): C17 (`question if turn == 1 else ""`) killed by `tests/test_agent.py` (1 failed); C14 (no decimal-comma replace in the `k` branch) killed (1 failed, `test_amounts.py`); C18 (no `.lower()`) killed (1 failed); `amounts` removed from the `CORE_CODE` regex killed by `scripts/intent-check-lib.test.mjs` (1 failed of 89).
+- Tests: pytest 1004 passed (1000 before); kit test file 89 tests, unchanged count.
+- Divergences: none.
