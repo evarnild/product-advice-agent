@@ -3,6 +3,213 @@
 
 verdict: rework
 tier: reviewed
+reviewed-commit: 7f0bc5aa1792f0ae86e0aa7cbf2cf5a38df58251
+main: b370233
+round: 3
+sampled: no
+run: auto
+live-check: owed
+
+Round 3 reviews Amendment 2, the code route the owner approved ("33 a", then
+"accept recommendations for 33"): `src/advisor/amounts.py` (8376c98), the
+`agent.py` wiring (abd18d0), the docs (823f411) and a Progress entry
+(8593761); `main` (§31, §32) was merged in 9ec3c41. This is the last round
+(the cap is three); the open findings below are listed for the owner.
+
+## Passes
+
+| # | Pass | Result |
+| --- | --- | --- |
+| 1 | Intent and plan match | pass: `amounts.py` and the `agent.py` wiring are Amendment 2 line by line; the `CORE_CODE` entry exists; the §31 merge is intact (`run_agent` keeps its `searched`/`asked` loop and calls `_execute(c, by_name, tracer, question)`); `git diff main...HEAD -- src` is `agent.py`, `amounts.py` and `system.md` only |
+| 2 | Type check | pass apart from the owed live check |
+| 3 | Behaviour against the intent | met on the repeats (below) and on the recorded searches (no recorded stated-amount search check would change); one new crash path (finding 1) |
+| 4 | Tests prove the behaviour | mostly: 39 of 51 mutants killed; 4 survivors need a test (findings 2 to 5); the other 8 are accepted |
+| 5 | Conventions | pass: `amounts.py` is pure, no I/O, no dependency; fake client throughout |
+| 6 | Numbers in prose | one LOW (finding 7) |
+| 7 | Documentation | pass |
+| 8 | Guardrails and hygiene | pass: model values only reach `float` and comparisons; regex cost is linear (400k characters of adversarial input in at most 0.8 s) |
+| 9 | Repo-specific footguns | one: a model-supplied value can now end the run (finding 1) |
+
+Tier: Reviewed (prompt by meaning, core code `agent.py` and `amounts.py`).
+
+## Type check
+
+```
+type-check: FAIL (intent 33, fix)
+  error: A live check is owed and not recorded. ...
+  note:  9 file(s), 402 line(s) changed outside intents/.
+```
+
+The only error is the owed live check.
+
+## Findings
+
+1. **MEDIUM, Needs rework:** `src/advisor/amounts.py:43` (`_real_number`),
+   called from `agent.py:174`, outside the `try`: a model-supplied integer too
+   large for a float crashes the run. Example `{"max_price": 10**400}`:
+   `math.isfinite(10**400)` raises `OverflowError`, which escapes `run_agent`.
+   On `main` the same call gives `error: tool failed (OverflowError)` and the
+   run goes on, so this breaks "a tool bug must not end the run" and the
+   plan's rule that non-real values are left to the tool's validation.
+   Minimal fix: in `_real_number` return False when the value cannot be
+   converted (`try: float(v) except OverflowError: return False`), or call the
+   helper inside the `try`. Add a test in `tests/test_agent.py` (the call
+   gives `error: tool failed (OverflowError)` with `is_error` True) and the
+   same value in the `bad` parametrisation of `tests/test_amounts.py`.
+2. **LOW, Needs rework:** `tests/test_agent.py`
+   `test_a_second_search_is_checked_against_the_same_question` does not prove
+   "the same question": mutant C17 (`agent.py:223`: `question if turn == 1
+   else ''`) survives, because the second call's 600 is dropped against an
+   empty question too. Let the second search send a stated amount
+   (`max_price: 80` with "something under 80") and assert the plain list.
+3. **LOW, Needs rework:** `amounts.py:37` (`m.replace(",", ".")`): mutant C14
+   survives (with the decimal comma not replaced, "2,5k" raises
+   `ValueError`). Add `("a laptop around 2,5k", {2500})` to
+   `test_stated_amounts_reads_digits`.
+4. **LOW, Needs rework:** `amounts.py:28` (`question.lower()`): mutant C18
+   survives (no test has an uppercase `K`). Add `("under 2K", {2000})`.
+5. **LOW, Needs rework:** the `CORE_CODE` entry for `amounts` has no kit test:
+   removing `amounts` from the regex at `scripts/intent-check-lib.mjs:156`
+   leaves `intent-check-lib.test.mjs` and `check-intent.test.mjs` green. Add
+   `'src/advisor/amounts.py'` to the core-path list at
+   `scripts/intent-check-lib.test.mjs:407`.
+6. **LOW, Needs decision (owner):** some digit amounts still lose their cap.
+   They are not in Amendment 2's table, but they are digits with separators,
+   which the table means to keep: "under 1 000 euros" with U+202F (the
+   narrow no-break space, the French thousands separator), "1'000" (Swiss),
+   and ".5k" (read as 5000, not 500). Each is a one-character change to
+   `_SPACE_GROUPS` or `_THOUSANDS`; it extends the table, so it is the
+   owner's call. Dropped as Decision 1 says (digits only): "1e3", "1.5
+   thousand", "2 grand", "two hundred". No overcorrection in the other
+   adversarial inputs: "1 000 euros", "€1.500", "2.5k", "2,5k", "3k-5k",
+   "between 100 and 250", "40-60 euros", "-50", "$1,299.99", "1.000,50 €",
+   "12k€", "under 2 k" (NBSP), Arabic-Indic and fullwidth digits, "€ 300",
+   "300,-", "150-ish" all keep their cap.
+7. **LOW, prose only:** the plan's replay says 0 recorded calls that passed
+   their `search` check would change. On the same 35 runs the reviewer finds
+   3 changed calls in passing stated-amount cases (4 over all 37 runs): in each
+   the dropped filter is an invented second filter and the stated one stays
+   (`smartwatch-gps-apps-minimalist` `max_price` 100000 and 1000 beside the
+   stated `min_price` 150; `monitor-room-500` `min_price` 280 beside "500 max";
+   `camera-wet-weather-300` `min_price` 1). None flips its `search` check
+   (0 flips over all 37 runs). Totals on the plan's 35 runs: 1061 numeric
+   price arguments, 158 `min_price` 0, 774 kept, 129 dropped (the plan says
+   773 and 130).
+8. **LOW, accepted survivors:** A26, A27, A28, A29, A31, A32 (they only add
+   candidates, so they err towards keeping a filter, by design), C30 (a
+   negative minimum excludes nothing), and the equivalents B08, B18.
+
+## Mutations
+
+51 mutants on `git archive HEAD` copies (reviewer, never the worktree), each a
+full pytest run with the copy's source imported. Killed (39): tolerance 0 or
+2 and `<` for `<=`, the digit, decimal, group and `k` readings, bool and
+non-finite handling, the `min_price` 0 exemption, `max_price` only, `all` for
+`any`, apply-to-every-tool, no removal, tool run on the original arguments,
+never or always wrap, the tracer key, the note, `ignored_filters`, `results`,
+`is_error`, the description sentence, the empty question, and the
+error-before-drop ordering. Survived (12): C17, C14, C18 and the kit mutant
+(findings 2 to 5), plus the accepted ones (finding 8).
+
+## Not checked
+
+- What the model does with the wrapper and note beyond the runs below (a
+  retry with the same filter, a `fallback` answer): none seen in them.
+- The kit suite with the `CORE_CODE` mutant inside a git checkout (the
+  reviewer's copy has no `.git`).
+
+## Live check
+
+Owed under rule 1 (`src/advisor/prompts/`) and rule 3. Not before findings
+1 to 5 are reworked. Setup: Ollama with `qwen3:8b`; work in
+`C:/Users/eric/src/product-advice-agent-wt/33-no-invented-price-cap` (no
+`.env`; do not copy the main one, it pins Haiku); the four questions are in
+`%TEMP%\live33.jsonl`.
+- A. ten repeats (PowerShell):
+  `1..10 | % { uv run advisor-eval --provider ollama --cases $env:TEMP\live33.jsonl --report-dir $env:TEMP\live33-r3 }`
+  (ignore PASS/FAIL).
+- B. tally the searches that ran:
+  `uv run python -c "import json,glob,os,collections as C; t=C.Counter(); [t.update([(c['id'], 'no search' if not c['searches'] else ('capped' if any(k in s for s in c['searches'] for k in ('max_price','min_price')) else 'uncapped'))]) for f in glob.glob(os.path.expandvars(r'%TEMP%\live33-r3\*.json')) for c in json.load(open(f,encoding='utf-8'))['cases']]; [print(k,v) for k,v in sorted(t.items())]"`
+  (a search that ran holds `max_price` or `min_price` only if the filter was
+  applied; `not_applied` shows what the model asked for and the agent dropped).
+- C. as the customer sees it: `uv run advisor "Cheap wireless earbuds for running?"`,
+  `uv run advisor "Any affordable bluetooth speaker for the kitchen?"` and
+  `uv run advisor "A tablet for drawing, around three hundred euros"` (the
+  third is Decision 1: an amount in words runs uncapped).
+- You should see: live-1, live-2 and live-3 with no `max_price` or
+  `min_price` in any search that ran, 10 of 10; live-4 with `max_price`
+  within 1 of 300 in 10 of 10; no "your budget", "your price range",
+  "within your price" or "increase your budget" in answers to questions
+  that gave no amount; no `fallback` answer.
+- A cap that ran on live-1 to live-3, a dropped cap on live-4, or budget
+  talk is a defect: leave `live_checked:` empty.
+
+## Eval run
+
+- Full run: `evals/runs/20261125T104237Z-ollama.json` (ollama, qwen3:8b), made
+  by the coordinator in the worktree at 7f0bc5a. `advisor-analysis hashes`
+  exits 0 (cases, prompt, catalogue match the reviewed content). `compare`
+  against `evals/baseline.json` (the §31 run, 40/50): 42/50. Fixed (4):
+  `sport-earbuds`, `heartrate-training-zones`, `voice-speaker`,
+  `monitor-curved-tuner-300`. Regressed (2): `tv-sound` and
+  `out-of-stock-quiet-pro`, re-run three times with `--only`: `tv-sound` FAIL,
+  FAIL, PASS and `out-of-stock-quiet-pro` FAIL, FAIL, FAIL. Neither is a price
+  case: `tv-sound` fails at random on code without this change (4 of its last
+  6 runs before §31 failed, and it failed again in §30's first run) and
+  `out-of-stock-quiet-pro` is the out-of-stock case §30 is for (it failed in 6 of
+  6 runs on `main` before §31 and passed once by chance in the baseline), so
+  neither is a regression of this change.
+- Repeats on the reviewed content (prompt hash `4354ca05…`, the price
+  arguments that ran, ignoring `not_applied`):
+  - live-1 "Cheap wireless earbuds for running?": no price filter in 10 of 10
+    (the model asked for `max_price: 50` in 9 and 100 in 1, and the agent
+    dropped it every time). Before the code route: capped 10 of 10.
+  - live-2 gaming monitor: no price filter 10 of 10.
+  - live-3 "Any affordable bluetooth speaker for the kitchen?": no price filter
+    10 of 10 (the model asked for `max_price` 100 in 2 and 50 in 2 and the agent
+    dropped it). Before: capped 8 of 10 with the prompt rule alone, 11 of 11
+    without it.
+  - live-4 "A tablet for drawing, about 300 euros": `max_price: 300` kept in 10
+    of 10. In one run the model also asked for a `min_price` of 200 and the
+    agent dropped that one.
+  - `--only sport-earbuds,gaming-monitor` x10: `gaming-monitor` PASS 10 of 10,
+    no price filter 10 of 10; `sport-earbuds` no price filter 10 of 10 and
+    PASS 8 of 10 (before: FAIL 10 of 10; the two failures are not about
+    price). `not_applied` seen 10 times in these ten pair runs.
+  - Budget talk: one answer to live-1 says the options "fit your budget and
+    use case" (the customer said "cheap", no amount); none to live-2 or
+    live-3. The answers to live-4 mention a price range, which the customer
+    gave.
+  - No `fallback` answer in any of the 40 live runs or the 20 pair runs.
+
+## Verified myself vs. taken on trust
+
+- Verified myself (Coordinator, re-run), in the worktree at 7f0bc5a: the
+  branch update (`update-branch`: conflicts in `CLAUDE.md`, `agent.py` and
+  `tests/test_agent.py` resolved by the implementer keeping both sides, merge
+  9ec3c41, then exit 0 with `verify` green), the full eval run, `hashes`,
+  `compare`, three `--only` re-runs, 10 repeats of the four live questions
+  and 10 repeats of the pair, tallied from each report's `searches` and
+  `answer`. The four survivors the reviewer lists (C17, C14, C18, the kit
+  mutant) are not re-run: they are reworked, or not, after this round.
+- Verified by the reviewer: `npm run verify` at 7f0bc5a (490 kit tests, ruff,
+  format, mypy, 1000 pytest); `check:intent` (the one error above); the diff
+  against Amendment 2; the adversarial inputs and the performance probe; the
+  `OverflowError` crash against `main`; the replay over the eval reports; the
+  51 mutants; that nothing was pushed.
+- Process note: the reviewer reports that the shared scratchpad folder
+  `copy` was overwritten by another reviewer's harness during the round; it
+  re-ran every affected mutant in a private folder.
+- Taken on trust: the implementer's failing-first claims in Progress.
+
+---
+
+# Rounds 1 and 2 (history)
+
+# §33 review — Do not invent a price cap the customer never gave
+
+verdict: rework
+tier: reviewed
 reviewed-commit: 44cbe4612d62615f95435cc1e1c2ab4bc79a1e21
 main: 4869771
 round: 2

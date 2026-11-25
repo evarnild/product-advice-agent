@@ -12,7 +12,7 @@ live_checked:
 merged:
 auto_authorized: 2026-11-25 by-agent    # owner: "accept recommendations for 33" (Amendment 2)
 auto_round: 3
-auto_stopped:
+auto_stopped: out of rounds, open findings below
 follows_up:
 links:
   - intents/30-out-of-stock-named-product    out-of-stock answers, from the same qwen3:8b analysis
