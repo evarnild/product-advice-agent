@@ -370,6 +370,16 @@ def test_prompt_tells_the_model_to_set_in_stock_only_only_when_asked():
     ) in text
 
 
+def test_prompt_tells_the_model_to_set_a_price_filter_only_for_a_stated_amount():
+    text = " ".join(load_system_prompt().split())
+    assert (
+        "Set `max_price` or `min_price` only when the customer states an amount, "
+        'such as "under 200 euros", "about 900 euros" or "500 max"; otherwise leave '
+        'both off. Words such as "cheap", "budget" or "affordable" are not an amount '
+        "and never set a price filter."
+    ) in text
+
+
 def test_committed_catalogue_student_laptop_under_700_finds_p009():
     # §22 AC4, no fake: P-009 was the 10th cheapest of {laptop, max_price 700}.
     catalogue = load_catalogue()
