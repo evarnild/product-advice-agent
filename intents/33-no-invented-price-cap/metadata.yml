@@ -2,7 +2,7 @@
 id: 33
 slug: no-invented-price-cap
 type: fix
-status: accepted
+status: in-review
 title: Do not invent a price cap the customer never gave
 review_tier: reviewed    # src/advisor/prompts/** is Reviewed by meaning
 intent_accepted: 2026-11-25 by-agent    # owner: "accept 31, 32, 33, 35"

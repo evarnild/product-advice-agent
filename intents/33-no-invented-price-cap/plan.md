@@ -244,3 +244,11 @@ Re-read on `main` at `2e3b7f4`.
 <!-- The implementer appends here, one entry per phase: date, commits, what
 shipped, test counts, anything that diverged from the plan. Nothing above
 this line is the implementer's to edit. -->
+
+### Phase 1 — wording test and rule (2026-11-25)
+
+- Commit: 8d9c763 (test and rule together).
+- Failing first: `uv run pytest tests/test_agent.py -k stated_amount` gave 1 failed (AssertionError, sentence absent) on the unchanged prompt; after the rule it passes.
+- Shipped: four lines in `src/advisor/prompts/system.md` after the `in_stock_only` rule; `test_prompt_tells_the_model_to_set_a_price_filter_only_for_a_stated_amount` in `tests/test_agent.py`.
+- Tests: `npm run verify` green, 927 passed (926 before + 1 new).
+- Divergences: none. No eval run or model call was made; the coordinator owes the eval run and the owner the live check.
