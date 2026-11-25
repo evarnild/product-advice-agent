@@ -10,7 +10,7 @@ spec_accepted:
 plan_approved: 2026-11-25 by-agent    # auto: owner "/auto 33" (auto_authorized 2026-11-25)
 live_checked:
 merged:
-auto_authorized: 2026-11-25 by-agent    # owner: "33 diff read /auto 33"
+auto_authorized: 2026-11-25 by-agent    # owner: "please proceed with a" (33 live check failed, amendment 1)
 auto_round: 1
 auto_stopped: live check owed
 follows_up:

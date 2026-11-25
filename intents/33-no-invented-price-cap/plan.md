@@ -239,6 +239,64 @@ Re-read on `main` at `2e3b7f4`.
   as the "before" evidence; no fresh run on `main` is needed.
 - 10 `--only` repetitions, chosen before the run (reason under Validation).
 
+## Amendment 1 (approved by the owner, 2026-11-25)
+
+In force from the owner's word of 2026-11-25 ("please proceed with a", option a: the wording amendment, not the code route); `plan_approved` is untouched.
+
+**Why.** The live check (2026-11-25, qwen3:8b, no `.env`) failed: "Any
+affordable bluetooth speaker for the kitchen?" searched with `max_price: 100`
+in 11 of 11 runs (1 first run + 10 repeats). No answer spoke of a budget the
+customer never gave. The shipped rule (`system.md`, "Words such as "cheap",
+"budget" or "affordable" are not an amount ...") sits at the end of a long
+bullet and gives only positive examples; the model ignores it for
+"affordable". `sport-earbuds` ("Cheap ...") stays capped in about 6 of 10
+runs (review finding 1) for the same reason.
+
+**Change (prompt wording only; tool schema, `agent.py` and cases unchanged,
+so the intent's Constraints still hold).** Replace the four-line rule with a
+stand-alone bullet in the "Rules" list, directly after the `search_products`
+bullet, with a negative example that is not an eval question:
+
+```
+- Never invent a price limit. Set `max_price` or `min_price` only when the
+  customer writes an amount (a number), such as "under 200 euros", "about 900
+  euros" or "500 max". "Cheap", "budget", "affordable", "inexpensive" and
+  "good value" are not an amount: for "Any affordable lamp for the desk?"
+  search without `max_price` and `min_price`, and prefer the lower-priced
+  results in your answer instead.
+```
+
+The "affordable lamp" example is not in the catalogue's categories or the
+cases, so it does not feed the model an eval answer.
+
+**Subtasks.**
+1. Update `test_prompt_tells_the_model_to_set_a_price_filter_only_for_a_stated_amount`
+   to assert the new bullet's key sentences (failing first), then change
+   `system.md`; `npm run verify` green; commit.
+2. Hand over, `status: in-review`.
+
+**Validation (added to the plan's).** After the change, the coordinator:
+- re-runs the full eval and `compare`/`hashes` (the prompt hash changes);
+- repeats `--only sport-earbuds,gaming-monitor` 10 times as before;
+- repeats the live-3 question ("Any affordable bluetooth speaker for the
+  kitchen?") **10 times**: pass = no `max_price`/`min_price` in 10 of 10, no
+  budget talk; also live-1 10 times (report the cap rate, was about 6 of 10)
+  and live-4 ("about 300 euros") 10 times, which must keep `max_price` near
+  300 in 10 of 10 (overcorrection).
+- Then the owner repeats the live check.
+
+**Risks.**
+- **Overcorrection:** the stronger wording may drop caps on stated amounts;
+  live-4 x10 and the "stated, no cap" count on the full run measure it.
+- **Not enough for an 8B model.** If live-3 still caps after this, the
+  prompt cannot fix it. The next option is code, not wording: drop a
+  `max_price`/`min_price` the question does not contain as a number, in
+  `agent.py` (core code, a new unit test, an intent constraint lifted). That
+  is the owner's decision and a separate amendment; this one does not make it.
+- The `system.md` "a higher budget" line stays; no budget talk was seen.
+
+**Decision (owner, 2026-11-25).** Option a, this wording. The code route stays open as a separate amendment if live-3 still caps.
+
 ## Progress
 
 <!-- The implementer appends here, one entry per phase: date, commits, what
