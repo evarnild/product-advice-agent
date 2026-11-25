@@ -7,6 +7,7 @@ from advisor.agent import SYSTEM_PROMPT_PATH, search_tool
 from advisor.catalogue import load_catalogue
 from advisor.evals.baseline import content_sha256
 from advisor.evals.run import RecordingTracer, main
+from advisor.evals.score import _call_satisfies
 from advisor.models.base import (
     ModelError,
     ModelNotAvailableError,
@@ -441,6 +442,30 @@ def test_recording_tracer_keeps_searches_turns_and_guardrails():
     assert t.guardrails == [{"stage": "input", "allowed": False, "reason": "why"}]
     assert t.turns == [{"text": "hi", "tools": ["a", "b"]}]
     assert t.searches == [{"category": "laptop"}]
+
+
+def test_a_search_with_not_applied_is_recorded_and_still_scores():
+    t = RecordingTracer()
+    t.tool(
+        "search_products",
+        {"category": "headphones", "max_price": 200, "not_applied": {"min_price": 50}},
+        [],
+        False,
+    )
+    assert t.searches == [
+        {"category": "headphones", "max_price": 200, "not_applied": {"min_price": 50}}
+    ]
+    assert _call_satisfies(t.searches[0], {"category": "headphones", "max_price": 200})
+
+
+def test_a_dropped_cap_fails_the_search_check_end_to_end(tmp_path):
+    # The model asks for max_price 200 but the question has no number it could match.
+    cases = [{**CASES[0], "question": "cheap headphones?"}]
+    code, out, _, _ = run(tmp_path, HP_OK + LAP_OK + OFF_OK, cases=cases)
+    assert code == 1
+    assert out.splitlines()[0].startswith("FAIL hp: no search_products call matches")
+    (search,) = report_of(tmp_path)["cases"][0]["searches"]
+    assert search == {"category": "headphones", "not_applied": {"max_price": 200}}
 
 
 # --- §12: eval runs are traced when Langfuse is configured -------------------

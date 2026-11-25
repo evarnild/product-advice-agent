@@ -40,13 +40,13 @@ def tool_results_sent(request):
 
 def test_tool_call_then_final_text():
     fake = ScriptedModelClient([call({"category": "phone", "max_price": 80}), final("Try P-002.")])
-    result = run_agent("cheap phone?", fake, [search_tool(CAT)], NoopTracer())
+    result = run_agent("phone under 80?", fake, [search_tool(CAT)], NoopTracer())
     assert result.answer == "Try P-002."
     assert not result.fallback
     assert len(fake.requests) == 2
     assert [r.schema for r in fake.requests] == [None, None]
     first = fake.requests[0]
-    assert first.messages[0].text == "cheap phone?"
+    assert first.messages[0].text == "phone under 80?"
     assert [t.name for t in first.tools] == ["search_products"]
     assert first.system == load_system_prompt()
     (res,) = tool_results_sent(fake.requests[1])
@@ -188,9 +188,12 @@ ARG_CAT = [
 ]
 
 
+AMOUNTS = "between 160 and 200 euros, or 9999"  # states every price the tests send
+
+
 def _ids_for(args):
     fake = ScriptedModelClient([call(args), final("ok")])
-    run_agent("q", fake, [search_tool(ARG_CAT)], NoopTracer())
+    run_agent(AMOUNTS, fake, [search_tool(ARG_CAT)], NoopTracer())
     (res,) = tool_results_sent(fake.requests[1])
     assert not res.is_error
     return [i["id"] for i in json.loads(res.content)]
@@ -281,7 +284,7 @@ def _tool_events(tracer):
 def test_tracer_gets_the_rows_the_model_got():
     fake = ScriptedModelClient([call({"category": "phone", "max_price": 80}), final("ok")])
     tracer = RecordingTracer()
-    run_agent("q", fake, [search_tool(CAT)], tracer)
+    run_agent("a phone under 80", fake, [search_tool(CAT)], tracer)
     (event,) = _tool_events(tracer)
     (res,) = tool_results_sent(fake.requests[1])
     assert event[3] == json.loads(res.content)
@@ -388,7 +391,7 @@ def test_committed_catalogue_student_laptop_under_700_finds_p009():
     found = search_products(catalogue, category="laptop", max_price=700, keywords=["student"])
     assert found[0].id == "P-009"
     fake = ScriptedModelClient([call({"category": "laptop", "max_price": 700}), final("ok")])
-    run_agent("q", fake, [search_tool(catalogue)], NoopTracer())
+    run_agent("a laptop under 700", fake, [search_tool(catalogue)], NoopTracer())
     (res,) = tool_results_sent(fake.requests[1])
     ids = [i["id"] for i in json.loads(res.content)]
     assert len(ids) == 10
@@ -400,7 +403,7 @@ def test_committed_catalogue_student_laptop_under_700_finds_p009():
 
 def _rows(args, catalogue=ARG_CAT):
     fake = ScriptedModelClient([call(args), final("ok")])
-    run_agent("q", fake, [search_tool(catalogue)], NoopTracer())
+    run_agent(AMOUNTS, fake, [search_tool(catalogue)], NoopTracer())
     (res,) = tool_results_sent(fake.requests[1])
     assert not res.is_error
     return json.loads(res.content)
@@ -468,3 +471,117 @@ def test_prompt_tells_the_model_a_zero_match_row_is_not_a_fit():
         "A row with `keywords_matched` 0 does not have the features asked for: say so, "
         "and do not present it as a fit."
     ) in text
+
+
+# --- §33 amendment 2: price filters the question does not contain are dropped ---
+
+NOTE = (
+    "These price filters were not applied: the customer's question does not contain "
+    "that amount. The results are not limited by price. Do not tell the customer "
+    "there is a price limit."
+)
+
+
+def test_invented_price_cap_is_dropped_and_the_model_is_told():
+    fake = ScriptedModelClient([call({"category": "phone", "max_price": 50}), final("Try these.")])
+    tracer = RecordingTracer()
+    run_agent("Cheap phones?", fake, [search_tool(CAT)], tracer)
+    (res,) = tool_results_sent(fake.requests[1])
+    assert not res.is_error
+    body = json.loads(res.content)
+    assert body["ignored_filters"] == {"max_price": 50}
+    assert body["note"] == NOTE
+    assert [r["id"] for r in body["results"]] == ["P-002", "P-001"]
+    (event,) = _tool_events(tracer)
+    assert event[2] == {"category": "phone", "not_applied": {"max_price": 50}}
+    assert [r["id"] for r in event[3]] == ["P-002", "P-001"]
+    assert event[4] is False
+
+
+def test_stated_amount_keeps_the_cap_and_the_plain_list():
+    fake = ScriptedModelClient([call({"category": "phone", "max_price": 80}), final("ok")])
+    tracer = RecordingTracer()
+    run_agent("A phone under 80 euros", fake, [search_tool(CAT)], tracer)
+    (res,) = tool_results_sent(fake.requests[1])
+    items = json.loads(res.content)
+    assert isinstance(items, list)
+    assert [i["id"] for i in items] == ["P-002"]
+    (event,) = _tool_events(tracer)
+    assert event[2] == {"category": "phone", "max_price": 80}
+
+
+def test_min_price_zero_alone_is_untouched():
+    fake = ScriptedModelClient([call({"min_price": 0}), final("ok")])
+    tracer = RecordingTracer()
+    run_agent("cheap stuff", fake, [search_tool(CAT)], tracer)
+    (res,) = tool_results_sent(fake.requests[1])
+    assert isinstance(json.loads(res.content), list)
+    assert "not_applied" not in _tool_events(tracer)[0][2]
+
+
+def test_only_the_unstated_filter_is_dropped():
+    fake = ScriptedModelClient([call({"min_price": 60, "max_price": 500}), final("ok")])
+    tracer = RecordingTracer()
+    run_agent("a laptop for 500 euros", fake, [search_tool(CAT)], tracer)
+    body = json.loads(tool_results_sent(fake.requests[1])[0].content)
+    assert body["ignored_filters"] == {"min_price": 60}
+    assert [r["id"] for r in body["results"]] == ["P-002", "P-001", "P-003"]
+    assert _tool_events(tracer)[0][2] == {"max_price": 500, "not_applied": {"min_price": 60}}
+
+
+def test_a_second_search_is_checked_against_the_same_question():
+    fake = ScriptedModelClient(
+        [
+            call({"max_price": 80}, cid="a"),
+            call({"max_price": 600}, cid="b"),
+            final("ok"),
+        ]
+    )
+    run_agent("something under 80", fake, [search_tool(CAT)], NoopTracer())
+    first = json.loads(tool_results_sent(fake.requests[1])[0].content)
+    assert isinstance(first, list)
+    second = json.loads(tool_results_sent(fake.requests[2])[0].content)
+    assert second["ignored_filters"] == {"max_price": 600}
+
+
+def test_a_bad_argument_still_gives_its_error_string():
+    fake = ScriptedModelClient([call({"max_price": "50"}), final("ok")])
+    (res,) = tool_results_sent(_after(fake, "Cheap phones?"))
+    assert res.is_error
+    assert res.content == "error: 'max_price' must be a number"
+
+
+def _after(fake, question):
+    run_agent(question, fake, [search_tool(CAT)], NoopTracer())
+    return fake.requests[1]
+
+
+def test_other_tools_are_never_touched():
+    from advisor.models.base import ToolSpec
+
+    seen = []
+
+    def run(args):
+        seen.append(dict(args))
+        return [{"x": 1}]
+
+    other = Tool(ToolSpec("other", "x", {}), run)
+    fake = ScriptedModelClient([call({"max_price": 50}, name="other"), final("ok")])
+    tracer = RecordingTracer()
+    run_agent("cheap", fake, [other], tracer)
+    assert seen == [{"max_price": 50}]
+    assert json.loads(tool_results_sent(fake.requests[1])[0].content) == [{"x": 1}]
+    assert _tool_events(tracer)[0][2] == {"max_price": 50}
+
+
+def test_unknown_tool_is_unchanged():
+    fake = ScriptedModelClient([call({"max_price": 50}, name="nope"), final("ok")])
+    (res,) = tool_results_sent(_after(fake, "cheap"))
+    assert res.content == "error: unknown tool 'nope'"
+
+
+def test_tool_description_says_an_unstated_price_filter_is_ignored():
+    description = " ".join(search_tool(CAT).spec.description.split())
+    assert (
+        "A price filter the customer's question does not contain as a number is ignored."
+    ) in description
