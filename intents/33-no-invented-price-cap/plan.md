@@ -664,3 +664,11 @@ this line is the implementer's to edit. -->
 - Conflict: only `src/advisor/agent.py`, the `search_products` description string (§30's `filters_failed` sentence against §33's price-filter sentence). Resolved by joining both sentences in one string. §30's named-product rows stay inside `search_tool.run`; `_execute` is unchanged, so the `ignored_filters` wrapper's `results` and the tracer's rows are whatever `run` returns, §30's appended rows included.
 - `CLAUDE.md` merged cleanly; I added §30's named row to the `agent.py` Architecture line so it describes §30, §31 and §33. README and tests merged without conflict.
 - One test, `test_named_product_dropped_by_category_and_price`, sends `min_price: 100`; the shared question `AMOUNTS` (tests/test_agent.py) now also states 100, so the filter is kept as the test means. Assertions unchanged. `npm run verify`: 1024 passed.
+
+### Phase 7 — Amendment 3, no budget talk (2026-11-25)
+
+- Commit: 7246505 (tests and prompt together).
+- Failing first: the updated `test_prompt_tells_the_model_to_set_a_price_filter_only_for_a_stated_amount` and the new `test_prompt_empty_result_line_does_not_offer_a_higher_budget_unprompted` failed (2 failed) on the old prompt; both pass after the change.
+- Shipped: the two replacements in `src/advisor/prompts/system.md` exactly as the amendment words them ("put the lower-priced results first ... just give each product's price."; "(another category or fewer keywords; a higher price limit only when the customer gave one)"). No code change.
+- Tests: `npm run verify` green, 1025 passed (1024 before).
+- Divergences: none. No eval run, no model call; `main` not merged.
