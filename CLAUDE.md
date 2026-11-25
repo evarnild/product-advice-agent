@@ -168,8 +168,13 @@ Langfuse stack in `infra/langfuse/`.
   are hand-written); `build_products` is pure and not imported at runtime (not in
   `CORE_CODE`; its `main` reads and writes the file, so it is I/O); `python -m advisor.catalogue_build`
   rewrites the file, `--check` compares (a test pins the file to a rebuild).
+- `amounts.py`: `stated_amounts` and `unstated_price_filters` (§33): the
+  `max_price` / `min_price` of a `search_products` call that the question does
+  not contain as a number (digits, within 1; `min_price` 0 passes). Pure.
 - `agent.py`: `run_agent` (the tool loop, at most 5 model turns, error tool
-  results for bad calls, fixed fallback answer) and `answer_question` (input
+  results for bad calls, fixed fallback answer; `_execute` drops the price
+  filters `amounts.py` reports and wraps the result as
+  `{ignored_filters, note, results}`, the tracer's arguments gaining `not_applied`) and `answer_question` (input
   guardrail, agent, output guardrail, one trace). Pure orchestration over a
   `ModelClient` and tool functions.
 - `guardrails.py`: `check_input` / `check_output`, the seam (both allow in
