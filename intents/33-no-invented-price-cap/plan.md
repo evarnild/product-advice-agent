@@ -560,3 +560,14 @@ this line is the implementer's to edit. -->
 - Shipped: the four-line rule is removed from the `search_products` bullet and replaced by the stand-alone "Never invent a price limit" bullet, directly after it, worded as the amendment gives it (with the "Any affordable lamp for the desk?" example). The wording test now asserts that bullet's sentences.
 - Tests: `npm run verify` green, 927 passed (count unchanged: one test updated).
 - Divergences: none. No eval run or model call; the coordinator makes the eval run and the live-check repeats. `status` stays `in-review`.
+
+### Phase 3 — Amendment 2, the code route (2026-11-25)
+
+- Commits: 8376c98 (helper), the agent wiring commit, the docs commit (see `git log`).
+- Failing first: `tests/test_amounts.py` errored on collection before `amounts.py` existed; after, 43 pass. In `tests/test_agent.py` and `tests/test_evals_run.py` the new tests failed (5 failed) before the `agent.py` change and pass after.
+- Shipped: `src/advisor/amounts.py` (`stated_amounts`, `unstated_price_filters`) and its `CORE_CODE` entry in `scripts/intent-check-lib.mjs` (`npm run test:kit` 490 pass); `agent.py`: `_execute` takes the question, drops unstated price filters for `search_products` only, wraps the result as `{ignored_filters, note, results}` only when something was dropped, the tracer gets the arguments that ran plus `not_applied` (rows stay a list), and the tool description holds the new sentence; `CLAUDE.md` and `README.md` updated. The Amendment 1 prompt bullet is unchanged.
+- Existing tests changed: `_execute` is not called directly by any test, but tests that send a price filter with the question `"q"` now use a question that states the amount (`test_tool_call_then_final_text`, `_ids_for`, `_rows` via `AMOUNTS`, `test_tracer_gets_the_rows_the_model_got`, the student-laptop test).
+- Also pinned in `tests/test_evals_run.py`: a recorded search with `not_applied` is kept by `RecordingTracer` and still passes `_call_satisfies`; a dropped cap fails the case's `search` check end to end, with `not_applied` in the report.
+- Mutations tried (restored by copy): `<` for `<=` (killed), removing the `min_price` 0 exemption (killed), disabling the drop in `_execute` (killed, 3 tests).
+- Tests: `npm run verify` green, 981 passed (927 before).
+- Divergences: none from the amendment. `agent.py` here has no §31/§32 changes yet (main was not merged, as told); the coordinator's merge may touch `_execute`/`run_agent` and needs the question passed through. No eval run, no model call.
