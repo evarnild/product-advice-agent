@@ -3,6 +3,162 @@
 
 verdict: escalate
 tier: reviewed
+reviewed-commit: a8d6596d57606db3c1d54aaf82cbf3f7f09fe466
+main: bba777f
+round: 5
+sampled: no
+run: auto
+live-check: owed
+
+Round 5 is the fifth review round, granted by the owner's "33 option 1"
+(`auto_round` stays at 3: `check:intent` accepts at most 3). It reviews
+Amendment 3 (`7246505`: two wording replacements in
+`src/advisor/prompts/system.md` and their wording tests, no code) and the
+merge of `main` in `a8d6596`, made after the owner's live check of round 4
+found budget talk ("fit your budget and use case") in 3 of 10 live-1
+answers. The diff since round 4 is only those two replacements, one updated
+and one new wording test; the rest of `git diff db87c74 HEAD -- src tests` is
+§35's files, which came in through `main`.
+
+## Passes
+
+| # | Pass | Result |
+| --- | --- | --- |
+| 1 | Intent and plan match | pass: replacement 1 and 2 are word for word as Amendment 3; one test updated, one added; no code changed |
+| 2 | Type check | pass apart from the owed live check |
+| 3 | Behaviour against the intent | met on the evidence below |
+| 4 | Tests prove the behaviour | yes for the wording: 12 of 14 mutants killed, the 2 survivors are expected |
+| 5 | Conventions | pass |
+| 6 | Numbers in prose | pass (1025 passed at `7246505`; 1054 at the merged HEAD, §35's tests came with `main`) |
+| 7 | Documentation | pass |
+| 8 | Guardrails and hygiene | pass: nothing pushed |
+| 9 | Repo-specific footguns | pass |
+
+Tier: Reviewed (the prompt by meaning).
+
+## Type check
+
+```
+type-check: FAIL (intent 33, fix)
+  error: A live check is owed and not recorded. ...
+  note:  10 file(s), 444 line(s) changed outside intents/.
+```
+
+The only error is the owed live check.
+
+## Prompt coherence
+
+The prompt reads consistently as a whole. The new sentence forbids saying the
+results "fit, exceed or are within the customer's budget, price range or price
+limit" only "unless the customer wrote an amount", so a stated 300 may still
+be echoed ("within your price range" is in 9 of 10 live-4 answers, allowed).
+"just give each product's price" agrees with "give its price in euros". The
+empty-result line ("another category or fewer keywords; a higher price limit
+only when the customer gave one") fits the "Never invent a price limit"
+bullet. One nit, no finding: "gave one" means a price limit while the filter
+rule speaks of "an amount" ("about 900 euros").
+
+## Findings
+
+None needs rework.
+
+- LOW (worth a look): round 4's `## Live check` names `ae53c13` as the merged
+  content; it is now `a8d6596`/`update-branch` (the steps are unchanged). The
+  list to look for now also includes "price limit" and "fit your budget": the
+  steps below carry it.
+- Process: the branch is 1 behind `main` (`bba777f`, `intents/37` only);
+  `update-branch` runs before `/deliver`.
+
+## Mutations
+
+14 mutants on `system.md` in a private archive copy (reviewer). Killed (12):
+dropping the whole "Do not say ..." sentence, ": just give each product's
+price", "unless the customer wrote an amount", "exceed", or "price range or
+price limit"; reverting "put ... first" to "prefer the lower-priced results";
+reverting the empty-result line, or dropping "; a higher price limit only
+when the customer gave one" or "or fewer keywords"; moving the sentence to the
+end of the prompt; adding "a higher budget" to the Keep-short line; and
+changing "only when the customer gave one" to "always". Survived (2, expected):
+appending a contradicting bullet at the end of the prompt (a substring test
+cannot see it: the eval run and the live check cover that) and swapping the
+empty-result and out-of-stock bullets (equivalent).
+
+## Not checked
+
+- What the model does beyond the runs below: budget talk is a sampling
+  behaviour, 0 of 30 does not prove it never happens.
+- Customers who state an amount in words ("around three hundred euros"):
+  these run uncapped and might produce budget talk about an amount they did
+  state; not tallied.
+- The full 50-case run was not tallied for budget talk.
+
+## Live check
+
+Owed under rule 1 (`src/advisor/prompts/`) and rule 3. Run it on the merged
+content (after `update-branch`). Setup: Ollama with `qwen3:8b`; work in
+`C:/Users/eric/src/product-advice-agent-wt/33-no-invented-price-cap` (no
+`.env`; do not copy the main one, it pins Haiku); the four questions are in
+`%TEMP%\live33.jsonl`.
+- A. ten repeats (PowerShell):
+  `1..10 | % { uv run advisor-eval --provider ollama --cases $env:TEMP\live33.jsonl --report-dir $env:TEMP\live33-r7 }`
+  (ignore PASS/FAIL).
+- B. tally the searches that ran:
+  `uv run python -c "import json,glob,os,collections as C; t=C.Counter(); [t.update([(c['id'], 'no search' if not c['searches'] else ('capped' if any(k in s for s in c['searches'] for k in ('max_price','min_price')) else 'uncapped'))]) for f in glob.glob(os.path.expandvars(r'%TEMP%\live33-r7\*.json')) for c in json.load(open(f,encoding='utf-8'))['cases']]; [print(k,v) for k,v in sorted(t.items())]"`
+  and the budget-talk count over the live-1, live-2 and live-3 answers:
+  `uv run python -c "import json,glob,os,re; p=re.compile(r'your budget|your price range|within your price|price limit|increase your budget|fit your budget|price range|the budget|your price',re.I); n=0; [print(c['id'],'|',p.search(c['answer']).group(0)) or exec('n+=1') for f in glob.glob(os.path.expandvars(r'%TEMP%\live33-r7\*.json')) for c in json.load(open(f,encoding='utf-8'))['cases'] if c['id'].startswith(('live-1','live-2','live-3')) and p.search(c['answer'])]; print('hits',n)"`
+- C. as the customer sees it: `uv run advisor "Cheap wireless earbuds for running?"`,
+  `uv run advisor "Any affordable bluetooth speaker for the kitchen?"` and
+  `uv run advisor "A tablet for drawing, around three hundred euros"` (the
+  last is Decision 1: an amount in words runs uncapped).
+- You should see: live-1, live-2 and live-3 with no price filter in any
+  search that ran, 10 of 10; live-4 with `max_price` within 1 of 300, 10 of
+  10; no "your budget", "your price range", "within your price",
+  "price limit", "increase your budget" or "fit your budget" in the answers
+  to the three questions that gave no amount (live-4's answers may say
+  "within your price range": the customer gave 300); no `fallback` answer.
+- Budget talk or a cap that ran on live-1 to live-3, or a dropped cap on
+  live-4, is a defect: leave `live_checked:` empty.
+
+## Eval run
+
+- Full run: `evals/runs/20261125T144610Z-ollama.json` (ollama, qwen3:8b), made
+  by the coordinator in the worktree at `a8d6596`, the merged content.
+  `advisor-analysis hashes` exits 0 (cases, prompt, catalogue match).
+  `compare` against `evals/baseline.json` (the §35 run, 41/50): 44/50.
+  Regressed (0). Fixed (3): `sport-earbuds`, `norvik-canvas-school`,
+  `heartrate-training-zones`.
+- Repeats on the same prompt hash (`05a746d2...`), re-tallied by the reviewer:
+  - live-1, live-2 and live-3: no price filter that ran in 10 of 10 each.
+  - live-4: `max_price: 300` kept in 10 of 10; "within your price" is in 9 of
+    10 of its answers (allowed).
+  - Budget-talk regex over the 30 live-1, live-2 and live-3 answers: 0 hits
+    (round 4: 2 to 3 of 10 live-1 answers).
+  - `--only sport-earbuds,gaming-monitor` x10: both PASS 10 of 10, no price
+    filter 10 of 10 (round 4: `sport-earbuds` PASS 10 of 10 too).
+  - No `fallback` answer in 40 live runs or 20 pair runs.
+
+## Verified myself vs. taken on trust
+
+- Verified myself (Coordinator, re-run), in the worktree at `a8d6596`: the
+  branch update (`update-branch`: merged `main`, `verify` green at the
+  merge), the full eval run, `hashes`, `compare`, 10 repeats of the four live
+  questions and 10 of the pair, tallied from each report's `searches` and
+  `answer`.
+- Verified by the reviewer: `npm run verify` (kit 490, ruff, mypy, 1054
+  pytest), `check:intent` (the one error above), the diff against Amendment 3
+  word for word, the 14 mutants, and an independent re-tally of the live and
+  pair repeats and `hashes`/`compare`/`owes-run`.
+- Taken on trust: that the reports were made by the commands described;
+  Phase 7's failing-first record.
+
+---
+
+# Rounds 1 to 4 (history)
+
+# §33 review — Do not invent a price cap the customer never gave
+
+verdict: escalate
+tier: reviewed
 reviewed-commit: ae53c13c48f2404c501d0237e1a33d9dc52be5be
 main: bab8ec8
 round: 4
