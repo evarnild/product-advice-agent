@@ -297,6 +297,248 @@ cases, so it does not feed the model an eval answer.
 
 **Decision (owner, 2026-11-25).** Option a, this wording. The code route stays open as a separate amendment if live-3 still caps.
 
+## Amendment 2 (approved by the owner, 2026-11-25)
+
+In force from the owner's word of 2026-11-25 ("accept recommendations for
+33": Decision 1 A, digits only; Decision 2 A, tolerance of 1 only; Decision 3,
+keep the Amendment 1 bullet; Decision 4, the note as proposed). `plan_approved`
+is untouched. The "Intent changes" list below was applied to `intent.md` on
+the same word.
+
+**Why.** Amendment 1's pass condition failed (review round 2, finding 1;
+qwen3:8b, prompt hash `4354ca05…`, 10 repeats each): live-3 "Any affordable
+bluetooth speaker for the kitchen?" capped with `max_price: 100` in 8 of 10
+runs (needed 0), live-1 "Cheap wireless earbuds for running?" with
+`max_price: 50` in 10 of 10, and `sport-earbuds` FAIL 10 of 10. Stated amounts
+kept their cap (live-4 "about 300 euros": `max_price: 300`, 10 of 10) and
+`gaming-monitor` passed uncapped 10 of 10. The model obeys the prompt for a
+monitor but turns "cheap" and "affordable" into a number whatever the wording.
+The owner chose option (a), the code route, on 2026-11-25 ("33 a").
+
+**This lifts a constraint.** `intent.md` → Constraints says: "The change is the
+prompt's wording. No change to the tool schema, the agent loop or the eval
+cases." The owner's "33 a" is the authority to lift it. The tool schema (the
+parameters and their descriptions) and the eval cases stay as they are; the
+agent loop's turn structure stays (at most 5 turns, same fallback).
+
+### Intent changes (approved and applied to `intent.md`)
+
+1. Outcome, first bullet: replace "The system prompt
+   (`src/advisor/prompts/system.md`) tells the model to set `max_price` (and
+   `min_price`) only when the customer states an amount, in the same shape as
+   its rule for `in_stock_only`." with: "The system prompt tells the model to
+   set `max_price` (and `min_price`) only when the customer states an amount,
+   and the agent enforces it: a `search_products` call whose `max_price` or
+   `min_price` is not a number the customer wrote in the question runs
+   without that filter, and the tool result tells the model so."
+2. Outcome, add a bullet: "`sport-earbuds` and the 'affordable' live-check
+   question search without a price filter in every repeat, whatever the model
+   sends."
+3. Constraints, first bullet: replace with "The change is the prompt's wording
+   plus one rule in `agent.py`: a pure helper checks the tool call's price
+   arguments against the question. No change to the tool schema, the eval
+   cases or the number of turns of the agent loop."
+4. Constraints, "Unit tests cannot prove a prompt change ..." bullet: add "The
+   code rule is proven by unit tests with the scripted fake model client; the
+   prompt wording and the model's behaviour by the eval runs."
+5. Constraints, the "Cheap", "budget", "affordable" bullet: add "The agent
+   drops such a filter even when the model sets it."
+
+### The rule
+
+New pure module `src/advisor/amounts.py` (core code: added to `CORE_CODE` in
+`scripts/intent-check-lib.mjs`, own test file):
+
+- `stated_amounts(question: str) -> frozenset[float]`: every number the
+  question writes in digits (next section).
+- `unstated_price_filters(question: str, arguments: Mapping[str, Any]) ->
+  dict[str, float]`: for `max_price` and `min_price`, the filters whose value
+  is a real number (int or float, not bool, finite), is not `min_price` 0, and
+  is not within 1 of a stated amount. The value is returned for the notice.
+
+In `agent.py`, `_execute` gets the question (`run_agent` passes it). For the
+`search_products` tool only, it removes the filters that
+`unstated_price_filters` returns from a copy of the arguments and runs the tool
+on the copy:
+
+- Nothing removed: exactly today's behaviour (the plain JSON list).
+- Something removed: the tool result is `{"ignored_filters": {"max_price":
+  100}, "note": "These price filters were not applied: the customer's question
+  does not contain that amount. The results are not limited by price. Do not
+  tell the customer there is a price limit.", "results": [rows]}`. It is not an
+  error (`is_error` False): the search ran. This follows the current shapes:
+  rows keep their fields (§30 adds `filters_failed` to rows, `keywords_matched`
+  is on rows), and bad calls stay `error: ...` strings. The wrapper exists
+  only when a filter was dropped, because an empty result has no row to carry
+  the warning.
+- Errors come first: a non-number `max_price` still gives "error: 'max_price'
+  must be a number"; the helper ignores values that are not numbers and the
+  tool rejects them as today.
+- The tracer gets the arguments that ran plus `"not_applied": {"max_price":
+  100}` when something was dropped, so a trace and an eval report's `searches`
+  show what the search did and what the model asked. Subtask 2 checks that
+  `evals/run.py` (`searches.append(dict(arguments))`) and
+  `score._call_satisfies` cope with the extra key.
+- One sentence is added to the `search_products` tool description (in
+  `agent.py`): a price filter the question does not contain as a number is
+  ignored.
+
+### The question contains that number
+
+A filter value `v` is stated when some `s` in `stated_amounts(question)` has
+`abs(v - s) <= 1`. The tolerance covers "from about 200" with `min_price: 199`,
+the expectation `camera-wildlife-zoom` carries. `stated_amounts` reads the
+question lowercased and adds every candidate below; extra candidates only keep
+a filter, so a doubtful parse errs towards today's behaviour.
+
+| Written | Candidates | Verdict |
+| --- | --- | --- |
+| `under 200 euros`, `€200`, `200€`, `200 euro`, `500 max` | 200, 500 | kept (all 30 stated-amount cases) |
+| `199.99`, `1.5` | 199.99, 1.5 | kept when `v` is within 1 (200 passes) |
+| `1,000`, `1 000` (also NBSP), `1.000` | 1000 and the pieces 1, 0, 1000 | kept; `1.000` also reads as 1.0, harmless |
+| `1,5` | 1.5 | decimal comma |
+| `2k`, `2 k`, `2.5k` | 2000, 2500 (and 2, 2.5) | kept |
+| `between 100 and 250`, `from about 200 up to 549` | each number | each kept; direction is not checked ("under 200" with `min_price: 200` is kept, out of scope) |
+| `two hundred`, `a couple of hundred`, `a grand` | none | the filter is dropped (Decision 1) |
+| `a 13 inch laptop`, `4k monitor`, `iPhone 13` | 13; 4, 4000; 13 | not an amount, but the number is there: a model `max_price` of exactly 13 or 4000 is kept. Accepted: a screen size sent as a price is rare, and the cost is today's behaviour. A test pins it. |
+| `max_price` 10000 or 100000 (the "no limit" values the model sends) | n/a | dropped unless the question contains it (recorded: `norvik-canvas-school` sends 10000, the question has only "13") |
+| `min_price: 0` | n/a | passes untouched, no notice: it excludes nothing and the model sends it often (158 of 1061 recorded price arguments) |
+| `max_price: 0` | n/a | dropped unless the question contains 0 |
+| text, bool, null, NaN | n/a | left to the tool's own validation, never counted as dropped |
+
+**Multi-turn.** `answer_question` and `run_agent` take one `question: str`;
+the CLI takes one question per run and the evals one per case. The model's
+messages hold that question as the only user text, then tool results. So "the
+question" is that string, and a second search in the same run (`MAX_TURNS` 5)
+is checked against it too. Prices the model reads in tool results are not
+amounts the customer stated. A future conversation feature must pass the
+customer's earlier turns to the helper; out of scope here.
+
+**Replay of the recorded searches** (`evals/runs/*.json` in the main
+checkout: 35 runs, 1289 case results, 1061 recorded numeric
+`max_price`/`min_price` arguments; the rule above with exact-or-within-1;
+scripted, rerun as Validation step A):
+
+- 158 are `min_price: 0`: unchanged.
+- 773 equal a number written in the question: kept.
+- 130 would be dropped: 108 on questions that contain no number (for
+  example `sport-earbuds` `max_price: 50` 24 times, `norvik-fold-cheap-student`
+  `max_price: 200` 11 times, `tv-sound`, `heartrate-training-zones`) and 22
+  where the model sent a different number from the one in the question
+  (`gen-budget-too-low-*` 100 for "50", `norvik-canvas-school` 10000 for "13").
+- Of the 30 eval cases that state an amount: **0 recorded calls that passed
+  their `search` check would change.** Two calls would change, both already
+  failing `search`: `laptop-uni-250` `max_price: 400` (stated 250) and
+  `tablet-under-100` `max_price: 200` (stated 100); the model adjusted the
+  stated number. Most other changed calls belong to case ids no longer in
+  `cases.jsonl` (old `gen-*` questions) or to the cases with no stated amount.
+- No recorded call is a rounding of a stated number ("about 900" sent as 950
+  or 1000 does not occur); the rule would drop one (Decision 2).
+
+### Decisions for the owner
+
+1. **An amount written in words** ("two hundred euros", "a couple of
+   hundred"). (A, recommended) digits only: the filter is dropped and the
+   notice says so; simplest, and all 30 eval questions use digits. (B) a small
+   parser for plain number words ("two hundred", "a thousand", "fifteen
+   hundred"), vague phrases still dropped; about 30 more lines and tests. Under
+   A, a customer who writes "two hundred" gets an uncapped search, the old
+   failure the other way round.
+2. **A model price that is not the stated number** ("about 900", model sends
+   950 or 1000; "under 100", model sends 200). (A, recommended) dropped, the
+   tolerance only ±1: the filter is not what the customer said, and the
+   recorded cases show such values are wrong anyway. (B) keep it when within,
+   say, 10 percent of a stated amount: more permissive, hides some wrong caps,
+   and would keep a "cheap" cap that happens to sit near an unrelated number.
+3. **The Amendment 1 prompt bullet.** (Recommended) keep it unchanged: the
+   code is the backstop, the bullet keeps the model from asking for the filter
+   and from talking about a budget, and removing it would be a second prompt
+   change to evaluate.
+4. **Notice wording.** The note above is a proposal; a shorter one is the
+   owner's call, the behaviour ("the model is told") is not in question.
+
+### Subtasks (each one commit, `npm run verify` green)
+
+1. **Helper, failing first.** New `tests/test_amounts.py`, table-driven over
+   every row above, plus the tolerance edges (`s+1` kept, `s+1.01` dropped),
+   `min_price: 0`, `max_price: 0`, bool, string and NaN values, both filters at
+   once, an empty question and no filters. Run it before `amounts.py` exists
+   and see it fail; then add `src/advisor/amounts.py` and its `CORE_CODE`
+   entry; `npm run test:kit` and `verify` green.
+2. **Agent wiring, failing first.** In `tests/test_agent.py`, with the scripted
+   fake client and `CAT`/`call`/`final`/`tool_results_sent`:
+   - "Cheap earbuds" + `max_price: 50` over a catalogue with a row above 50:
+     that row is returned, the tool result sent to the model has
+     `ignored_filters` and the note, the tracer's arguments hold `not_applied`;
+   - "under 200 euros" + `max_price: 200`: the plain list, no wrapper, no row
+     above 200;
+   - `min_price: 0` alone: plain list; `max_price` stated and `min_price` not:
+     only `min_price` dropped;
+   - a second search in the same run is checked against the same question;
+   - a bad argument still gives its `error:` string; an unknown tool and a
+     tool other than `search_products` are never touched;
+   - the tool description holds the new sentence.
+   Then the `agent.py` change (`_execute` takes the question, `run_agent`
+   passes it). Also pin that a recorded search with `not_applied` still scores
+   (`evals/run.py`, `score._call_satisfies`), in the existing test file for
+   `run.py`.
+3. **Docs.** `CLAUDE.md` Architecture (`amounts.py` among the pure modules; a
+   line on `agent.py`: price filters the question does not contain are dropped
+   and reported); `README.md` where it describes the search tool; one commit.
+4. **Hand over:** the Progress entry and `status: in-review`. The implementer
+   runs no model.
+
+**Mutation to test map.** Remove the drop in `_execute`, or keep everything:
+subtask 2, first test. `<` for `<=`, or tolerance 0 or 2: the edge tests.
+Drop the `k` factor, the thousands separator or the decimal comma: their rows.
+Remove the `min_price: 0` exemption: its test (a notice would appear). Check
+only `max_price`: the `min_price` rows. Wrapper on every call: the
+stated-amount test (plain list). Drop the note or `ignored_filters`: the first
+test's assertions on the tool result. Skip the tracer key: the tracer
+assertion. Apply to every tool: the other-tool test. Check after validation
+instead of before: the bad-argument test. Expected survivors: the exact note
+wording beyond one pinned phrase.
+
+### Validation (added to the plan's; the coordinator runs the model parts)
+
+- A. Replay (no model): the script behind the numbers above, rerun with the
+  final helper on `evals/runs/*.json`; changed calls on cases that state an
+  amount and passed `search` must be 0.
+- B. `npm run verify`, `npm run check:intent`.
+- C. Full eval run, then `hashes` and `compare`. Read "stated, no cap" and "no
+  amount, cap" from the arguments that ran (ignore `not_applied`), and report
+  how many `not_applied` there were.
+- D. `--only sport-earbuds,gaming-monitor` x10: no price filter that ran in
+  all 11 observations; `gaming-monitor` PASS 10 of 10; `sport-earbuds`
+  PASS/FAIL reported apart (it may still fail on `in_stock_only` or its
+  keywords: explained, not reworked).
+- E. live-3 "Any affordable bluetooth speaker for the kitchen?" and live-1
+  "Cheap wireless earbuds for running?", x10 each: pass = no price filter ran
+  in 10 of 10, and no answer speaks of a price limit the customer did not
+  give. live-4 "A tablet for drawing, about 300 euros", x10: pass =
+  `max_price` within 1 of 300 in 10 of 10. One run of "A tablet for drawing,
+  around three hundred euros" to show what Decision 1 does.
+- F. Then the owner repeats the live check (the four steps of the plan).
+
+### Risks
+
+- **Overcorrection:** an amount written without digits, or a number the model
+  rounds or adjusts, loses its cap (Decisions 1 and 2). Measured by the replay
+  (0 passing stated-amount calls change) and live-4, both on digits only.
+- **The model reads the notice and retries** with the same filter. Harmless
+  (dropped again) but costs one of the 5 turns; watch for `fallback` answers.
+- **Budget talk** may still come from `system.md` "a higher budget" (review
+  finding 2); a trace check, not a rule.
+- **A digit with another meaning** ("13 inch", "4k") keeps a filter equal to
+  that number; accepted, pinned by a test.
+- **A changed `_execute` signature** touches every test that calls `_execute`
+  directly; subtask 2 lists and updates them.
+- **Tier and checks.** Still Reviewed (`src/advisor/prompts/**` by meaning),
+  and `agent.py` is core code, so the reviewer mutation-tests it. The **live
+  check is still owed** (rule 1: `src/advisor/prompts/` is touched; `agent.py`
+  alone is not in rule 1's list) and is the owner's, after step F. The eval
+  run is owed again (`agent.py` and the prompt are in `EVAL_PATHS`).
+
 ## Progress
 
 <!-- The implementer appends here, one entry per phase: date, commits, what

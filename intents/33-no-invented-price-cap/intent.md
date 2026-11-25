@@ -33,17 +33,24 @@ budget they never set.
 
 - The system prompt (`src/advisor/prompts/system.md`) tells the model to
   set `max_price` (and `min_price`) only when the customer states an
-  amount, in the same shape as its rule for `in_stock_only`.
+  amount, and the agent enforces it: a `search_products` call whose
+  `max_price` or `min_price` is not a number the customer wrote in the
+  question runs without that filter, and the tool result tells the model
+  so (Amendment 2, owner's "33 a", 2026-11-25).
 - An eval run (`REVIEW-POLICY.md` → "Eval runs") shows `sport-earbuds` and
   `gaming-monitor` searching without a `max_price`, and the cases that do
   state an amount (e.g. `nc-headphones-under-200`, `student-laptop`,
   `laptop-uni-backpack-900` "About 900 euros") still setting one.
+- `sport-earbuds` and the "affordable" live-check question search without a
+  price filter in every repeat, whatever the model sends.
 - Any case that flips is explained in the review.
 
 ## Constraints
 
-- The change is the prompt's wording. No change to the tool schema, the
-  agent loop or the eval cases.
+- The change is the prompt's wording plus one rule in `agent.py`: a pure
+  helper checks the tool call's price arguments against the question. No
+  change to the tool schema, the eval cases or the number of turns of the
+  agent loop (owner's "33 a", 2026-11-25, lifted "prompt wording only").
 - `src/advisor/prompts/**` is Reviewed tier by meaning ("model prompts and
   agent instructions the product ships", `REVIEW-POLICY.md` path table),
   and owes a live check under rule 1 ("`src/advisor/prompts/` (the prompt
@@ -51,7 +58,8 @@ budget they never set.
   is in `EVAL_PATHS`).
 - "Cheap", "budget", "affordable" are not stated amounts: they may order
   or describe the results, never set `max_price`. "About 900 euros",
-  "maybe up to 1000", "500 max" are stated amounts and keep their cap.
+  "maybe up to 1000", "500 max" are stated amounts and keep their cap. The
+  agent drops such a filter even when the model sets it.
 - Unit tests cannot prove a prompt change: the model's behaviour is not in
   the suite. The failing-first evidence is the two eval cases, run before
   and after the change with `uv run advisor-eval --provider ollama --only
@@ -59,7 +67,8 @@ budget they never set.
   A wording test like
   `test_prompt_tells_the_model_to_set_in_stock_only_only_when_asked`
   (`tests/test_agent.py`) pins the new rule but proves nothing about the
-  model.
+  model. The code rule is proven by unit tests with the scripted fake model
+  client; the prompt wording and the model's behaviour by the eval runs.
 - The answer must not mention a budget the customer did not give; this
   follows from no cap being set and is not a separate rule unless the plan
   finds it needs one.
