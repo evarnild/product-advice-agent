@@ -12,7 +12,7 @@ live_checked:
 merged:
 auto_authorized: 2026-11-25 by-agent    # owner: "33 diff read /auto 33"
 auto_round: 1
-auto_stopped: escalate, owner reads the diff
+auto_stopped: live check owed
 follows_up:
 links:
   - intents/30-out-of-stock-named-product    out-of-stock answers, from the same qwen3:8b analysis
