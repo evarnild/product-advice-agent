@@ -571,3 +571,10 @@ this line is the implementer's to edit. -->
 - Mutations tried (restored by copy): `<` for `<=` (killed), removing the `min_price` 0 exemption (killed), disabling the drop in `_execute` (killed, 3 tests).
 - Tests: `npm run verify` green, 981 passed (927 before).
 - Divergences: none from the amendment. `agent.py` here has no §31/§32 changes yet (main was not merged, as told); the coordinator's merge may touch `_execute`/`run_agent` and needs the question passed through. No eval run, no model call.
+
+### Phase 4 — merge main (2026-11-25)
+
+- Merged `main` (§31 and §32) into the branch. Conflicts: `CLAUDE.md` (the `agent.py` Architecture line), `src/advisor/agent.py` (the `_execute` line in `run_agent`), `tests/test_agent.py` (appended tests, both sides).
+- Resolved by keeping both sides: the Architecture line describes §31's ask-once-to-search and §33's price-filter drop; `run_agent` keeps §31's `searched`/`asked` loop and passes `question` (`_execute(c, by_name, tracer, question)`); both sides' tests kept.
+- Two §33 tests (`test_other_tools_are_never_touched`, `test_unknown_tool_is_unchanged`) got one more scripted `final("ok")`, because §31 now asks once to search after a text reply with no search; their assertions are unchanged.
+- `npm run verify`: 1000 passed.

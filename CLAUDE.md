@@ -161,7 +161,7 @@ Langfuse stack in `infra/langfuse/`.
 - `catalogue.py`: `Product`, `load_catalogue` (validates, names product and
   field), `search_products` (AND of the category, price and stock filters; any keyword
   matches; order by distinct keywords matched, then price, then id; limit
-  clamped to 1..10; keywords case-insensitive, a hyphen counts as a space). The agent's tool, not
+  clamped to 1..10; keywords case-insensitive, spaces and hyphens ignored via `fold`, the one fold the search, `keywords_matched`, the case checks and `_call_satisfies` share; `_norm` stays for `misnamed` (§32)). The agent's tool, not
   `search_products`, falls back to the filters alone when no row matches a keyword and adds
   `keywords_matched` to each row of a keyword search (§22 B11). Data: `data/catalogue.json`, synthetic.
   `catalogue_build.py` is the seeded generator behind the 500 products (the first 32
@@ -172,9 +172,11 @@ Langfuse stack in `infra/langfuse/`.
   `max_price` / `min_price` of a `search_products` call that the question does
   not contain as a number (digits, within 1; `min_price` 0 passes). Pure.
 - `agent.py`: `run_agent` (the tool loop, at most 5 model turns, error tool
-  results for bad calls, fixed fallback answer; `_execute` drops the price
-  filters `amounts.py` reports and wraps the result as
-  `{ignored_filters, note, results}`, the tracer's arguments gaining `not_applied`) and `answer_question` (input
+  results for bad calls, fixed fallback answer; asks once to search when the
+  model answers in text before any `search_products` call, §31; `_execute`
+  drops the price filters `amounts.py` reports and wraps the result as
+  `{ignored_filters, note, results}`, the tracer's arguments gaining
+  `not_applied`, §33) and `answer_question` (input
   guardrail, agent, output guardrail, one trace). Pure orchestration over a
   `ModelClient` and tool functions.
 - `guardrails.py`: `check_input` / `check_output`, the seam (both allow in
