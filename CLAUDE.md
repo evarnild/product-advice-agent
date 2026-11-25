@@ -163,7 +163,7 @@ Langfuse stack in `infra/langfuse/`.
   matches; order by distinct keywords matched, then price, then id; limit
   clamped to 1..10; keywords case-insensitive, spaces and hyphens ignored via `fold`, the one fold the search, `keywords_matched`, the case checks and `_call_satisfies` share; `_norm` stays for `misnamed` (§32)). The agent's tool, not
   `search_products`, falls back to the filters alone when no row matches a keyword and adds
-  `keywords_matched` to each row of a keyword search (§22 B11). Data: `data/catalogue.json`, synthetic.
+  `keywords_matched` to each row of a keyword search (§22 B11). It also appends, after the filter rows and outside `limit`, a product whose whole name (folded) is a keyword but that the filters drop, with `filters_failed` listing the filters it fails (§30; `named_products`, `failed_filters`). Data: `data/catalogue.json`, synthetic.
   `catalogue_build.py` is the seeded generator behind the 500 products (the first 32
   are hand-written); `build_products` is pure and not imported at runtime (not in
   `CORE_CODE`; its `main` reads and writes the file, so it is I/O); `python -m advisor.catalogue_build`
@@ -173,7 +173,9 @@ Langfuse stack in `infra/langfuse/`.
   not contain as a number (digits, within 1; `min_price` 0 passes). Pure.
 - `agent.py`: `run_agent` (the tool loop, at most 5 model turns, error tool
   results for bad calls, fixed fallback answer; asks once to search when the
-  model answers in text before any `search_products` call, §31; `_execute`
+  model answers in text before any `search_products` call, §31; the search
+  tool appends the named product the filters drop, with `filters_failed`, §30;
+  `_execute`
   drops the price filters `amounts.py` reports and wraps the result as
   `{ignored_filters, note, results}`, the tracer's arguments gaining
   `not_applied`, §33) and `answer_question` (input

@@ -589,3 +589,9 @@ this line is the implementer's to edit. -->
 - Mutants (copy-backup, applied, run, restored by copy): C17 (`question if turn == 1 else ""`) killed by `tests/test_agent.py` (1 failed); C14 (no decimal-comma replace in the `k` branch) killed (1 failed, `test_amounts.py`); C18 (no `.lower()`) killed (1 failed); `amounts` removed from the `CORE_CODE` regex killed by `scripts/intent-check-lib.test.mjs` (1 failed of 89).
 - Tests: pytest 1004 passed (1000 before); kit test file 89 tests, unchanged count.
 - Divergences: none.
+
+### Phase 6 — merge main again (§30) (2026-11-25)
+
+- Conflict: only `src/advisor/agent.py`, the `search_products` description string (§30's `filters_failed` sentence against §33's price-filter sentence). Resolved by joining both sentences in one string. §30's named-product rows stay inside `search_tool.run`; `_execute` is unchanged, so the `ignored_filters` wrapper's `results` and the tracer's rows are whatever `run` returns, §30's appended rows included.
+- `CLAUDE.md` merged cleanly; I added §30's named row to the `agent.py` Architecture line so it describes §30, §31 and §33. README and tests merged without conflict.
+- One test, `test_named_product_dropped_by_category_and_price`, sends `min_price: 100`; the shared question `AMOUNTS` (tests/test_agent.py) now also states 100, so the filter is kept as the test means. Assertions unchanged. `npm run verify`: 1024 passed.
