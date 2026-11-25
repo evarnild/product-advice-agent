@@ -1,6 +1,159 @@
 <!-- generated-by: product-advice-agent/review@0.2.0 -->
 # §33 review — Do not invent a price cap the customer never gave
 
+verdict: rework
+tier: reviewed
+reviewed-commit: 44cbe4612d62615f95435cc1e1c2ab4bc79a1e21
+main: 4869771
+round: 2
+sampled: no
+run: auto
+live-check: owed
+
+Round 2 reviews the owner-approved Amendment 1 (plan.md, above `## Progress`):
+the four-line rule was replaced by a stand-alone "Never invent a price limit."
+bullet (commits `cbf4b8b`, `55915d1`), after the owner's live check failed
+(live-3, "Any affordable bluetooth speaker for the kitchen?", `max_price: 100`
+in 11 of 11 runs).
+
+## Passes
+
+| # | Pass | Result |
+| --- | --- | --- |
+| 1 | Intent and plan match | pass: the diff is Amendment 1's bullet and the updated wording test, word for word, directly after the `search_products` bullet; the old four lines are gone, no duplicate; `agent.py`, the tool schema and the cases are untouched |
+| 2 | Type check | pass apart from the owed live check |
+| 3 | Behaviour against the intent | **not met**: finding 1 |
+| 4 | Tests prove the behaviour | wording only: 20 of 24 mutants killed, 4 layout survivors (finding 3); nothing in `verify` shows what the model does |
+| 5 | Conventions | pass |
+| 6 | Numbers in prose | pass |
+| 7 | Documentation | pass |
+| 8 | Guardrails and hygiene | pass: prompt text only |
+| 9 | Repo-specific footguns | pass |
+
+Tier: Reviewed (`src/advisor/prompts/**` by meaning). The owner reads the diff.
+
+## Type check
+
+```
+type-check: FAIL (intent 33, fix)
+  error: A live check is owed and not recorded. ...
+  note:  2 file(s), 18 line(s) changed outside intents/.
+```
+
+The only error is the owed live check.
+
+## Findings
+
+1. **Needs decision:** `src/advisor/prompts/system.md:17-22` — the amendment's
+   own pass condition is not met, so the wording route is exhausted. The
+   coordinator's runs on the reviewed prompt (prompt hash `4354ca05…`, 10
+   repeats each, qwen3:8b):
+   - live-3 ("Any affordable bluetooth speaker for the kitchen?"): a price
+     filter in **8 of 10** runs (`max_price: 100`); uncapped in 2. Amendment 1
+     required 10 of 10 uncapped. Before the amendment: 11 of 11 capped.
+   - live-1 ("Cheap wireless earbuds for running?"): `max_price: 50` in 10 of 10.
+   - live-2 (gaming monitor): no cap in 10 of 10.
+   - live-4 ("about 300 euros"): `max_price: 300` in 10 of 10, so no
+     overcorrection (nine answers talk about the budget, which the customer
+     did state).
+   - `--only sport-earbuds,gaming-monitor` x10: `gaming-monitor` PASS 10/10,
+     no cap 10/10; `sport-earbuds` FAIL 10/10, capped 10/10.
+   - No answer to live-1 to live-3 spoke of a budget the customer never gave.
+   The prompt now keeps caps on stated amounts and drops them for the
+   monitor, but qwen3:8b still turns "cheap" and "affordable" into a number.
+   The amendment's second risk applies: the next option is code, not wording.
+   Options for the owner: (a) the code route as a separate amendment:
+   `agent.py` drops a `max_price` or `min_price` whose number does not appear
+   in the customer's question (core code, a new unit test, and the intent's
+   "prompt wording only" constraint lifted); (b) accept the wording as it
+   stands (a partial improvement: `gaming-monitor` fixed, "cheap" and
+   "affordable" still capped); (c) stop here and abandon the intent.
+2. **LOW** `system.md:21-22` and `:27-28`: two soft tensions the live check
+   watches: "prefer the lower-priced results" can pull a "cheap" answer
+   towards cheaper rows with `keywords_matched` 0 (the existing rule still
+   forbids presenting those as a fit), and the unchanged "a higher budget"
+   suggestion can still produce budget talk after an empty search. None seen
+   in the runs above.
+3. **LOW** `tests/test_agent.py:373-382`: the wording test ignores layout, but
+   layout is what Amendment 1 changed. Four mutants survive (the bullet moved
+   to the end of the file, above `Rules:`, merged back into the
+   `search_products` bullet, or moved into the intro). Possible fix: also
+   assert `"and do not present it as a fit.\n- Never invent a price limit."`
+   on the LF text. The plan accepts layout survivors; this is not asked for.
+4. **LOW** `system.md:18`: "only when the customer writes an amount (a
+   number)" could drop the cap on an amount in words ("under two hundred
+   euros"). No eval case writes an amount in words (checked), so nothing
+   shows it.
+5. **LOW, routing** `main` moved to 57914fb (§32: `catalogue.py`,
+   `evals/cases.py`, `evals/score.py`) during the round. A test merge is
+   clean; `update-branch` is needed before `/deliver`. The eval run below
+   measures matching as it was in this branch (it did contain `main` at
+   4869771).
+
+## Mutations
+
+24 mutants on a `git archive HEAD` copy (reviewer, never the worktree), each
+a full pytest run. Killed (20), every time by
+`test_prompt_tells_the_model_to_set_a_price_filter_only_for_a_stated_amount`:
+dropping or rewording "Never invent a price limit.", "(a number)", each of
+"cheap", "budget", "affordable", "inexpensive", "good value", the lamp
+example, "prefer the lower-priced results", "only", "or `min_price`", "writes";
+deleting the bullet. Survived (4): layout moves (finding 3).
+
+## Not checked
+
+- Answers with an amount in words (finding 4).
+- The "prefer lower-priced" pull and budget talk after an empty search
+  (finding 2): only model output shows them.
+- The branch merged with §32 (not run through `verify` or the evals).
+
+## Live check
+
+Owed (rule 1, `src/advisor/prompts/`, and rule 3). Not to be done until the
+owner decides finding 1: with the wording alone, live-3 still caps in 8 of 10
+runs, so the check as written would fail. If the owner takes option (b), the
+steps are:
+- Setup: Ollama with `qwen3:8b`; work in
+  `C:/Users/eric/src/product-advice-agent-wt/33-no-invented-price-cap`; do not
+  copy the main `.env` (it pins Anthropic Haiku).
+- Run the four questions from `%TEMP%\live33.jsonl` ten times with
+  `uv run advisor-eval --provider ollama --cases %TEMP%\live33.jsonl --report-dir %TEMP%\live33-r2`,
+  then read the searches and answers of each report.
+- Expect: live-2 and live-3 uncapped, live-4 capped near 300, no budget talk
+  without an amount. Today live-3 fails that (finding 1).
+
+## Eval run
+
+- Full run: `evals/runs/20261125T093121Z-ollama.json` (ollama, qwen3:8b),
+  made by the coordinator in the worktree at 44cbe46. `advisor-analysis
+  hashes` exits 0 (cases, prompt, catalogue match the reviewed content).
+- `compare` (against the baseline the branch carries, 39/50 from §32): 40/50.
+  Regressed (0). Fixed (1): `tv-sound`, which fails at random on this
+  prompt. The prompt hash differs from the baseline's, as expected.
+- Repeats on the reviewed prompt: see finding 1.
+
+## Verified myself vs. taken on trust
+
+- Verified myself (Coordinator, re-run), in the worktree at 44cbe46:
+  - the full eval run, `hashes`, `compare`;
+  - 10 repeats of the four live questions and 10 repeats of
+    `--only sport-earbuds,gaming-monitor`, tallied from the reports'
+    `searches` and answers (the figures in finding 1);
+  - `npm run verify` ran green inside `update-branch` at the merge
+    (927 pytest, 490 kit tests); `npm run check:intent`: the one error above.
+  - No mutant survived that a rework would kill (the four survivors are
+    layout, finding 3), so none to re-run.
+- Verified by the reviewer: the diff against Amendment 1 line by line; the 24
+  mutants; that no eval case writes an amount in words; `verify` and
+  `check:intent` at 44cbe46.
+- Taken on trust: the owner's live-3 result of 11 of 11.
+
+---
+
+# Round 1 (history)
+
+# §33 review — Do not invent a price cap the customer never gave
+
 verdict: escalate
 tier: reviewed
 reviewed-commit: 8ad75cb4a9d6c2ce3db9ee86bc0149a80be69a1d

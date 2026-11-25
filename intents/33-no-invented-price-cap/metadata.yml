@@ -12,7 +12,7 @@ live_checked:
 merged:
 auto_authorized: 2026-11-25 by-agent    # owner: "please proceed with a" (33 live check failed, amendment 1)
 auto_round: 2
-auto_stopped:
+auto_stopped: decision needed
 follows_up:
 links:
   - intents/30-out-of-stock-named-product    out-of-stock answers, from the same qwen3:8b analysis
