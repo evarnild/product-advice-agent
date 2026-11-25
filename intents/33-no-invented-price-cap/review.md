@@ -1,6 +1,183 @@
 <!-- generated-by: product-advice-agent/review@0.2.0 -->
 # §33 review — Do not invent a price cap the customer never gave
 
+verdict: escalate
+tier: reviewed
+reviewed-commit: ae53c13c48f2404c501d0237e1a33d9dc52be5be
+main: bab8ec8
+round: 4
+sampled: no
+run: auto
+live-check: owed
+
+Round 4 is the fourth review round, granted by the owner ("33 round 4": the
+cap is three). `check:intent` accepts `auto_round` up to 3, so the metadata
+still says 3. It reviews Amendment 2's rework (`69042ae`: the overflow guard,
+three test rows and a kit-test entry) and the merge of `main` (§30, §31,
+§32) made by the implementer in `ae53c13`. The reviewer examined `69042ae`;
+`main` moved (§30 merged) during that round, and the merge was resolved
+mechanically by keeping both sides.
+
+## Passes
+
+| # | Pass | Result |
+| --- | --- | --- |
+| 1 | Intent and plan match | pass: `git diff 7f0bc5a 69042ae -- src` is only the guard in `amounts._real_number`; the merge keeps both sides: §30's named rows inside `run`, §33's `_execute` wrapper (whose `results` carries §30's appended rows, probed by the coordinator) and both description sentences |
+| 2 | Type check | pass apart from the owed live check |
+| 3 | Behaviour against the intent | met: see "Eval run" |
+| 4 | Tests prove the behaviour | yes: every guard mutant killed except one equivalent mutant; the four round-3 survivors killed |
+| 5 | Conventions | pass |
+| 6 | Numbers in prose | one LOW carried from round 3 (finding 7, the plan's replay counts 773/130 against 774/129) |
+| 7 | Documentation | pass |
+| 8 | Guardrails and hygiene | pass |
+| 9 | Repo-specific footguns | the round-3 crash path is closed |
+
+Tier: Reviewed (the prompt by meaning; core code `agent.py`, `amounts.py`).
+
+## Type check
+
+```
+type-check: FAIL (intent 33, fix)
+  error: A live check is owed and not recorded. ...
+  note:  10 file(s), 426 line(s) changed outside intents/.
+```
+
+The only error is the owed live check.
+
+## Findings
+
+None needs rework. Round 3's findings are resolved:
+1. MEDIUM (overflow crash): `_real_number` returns False for bool and
+   non-numbers and `math.isfinite(float(v))` with `except OverflowError:
+   return False` otherwise (`10**400` and `-10**400` are False; 1.5, 50 and
+   `10**300` are True; NaN, infinities, bool, str, None, list are False), so
+   `unstated_price_filters("cheap", {"max_price": 10**400, "min_price": 40})`
+   gives `{"min_price": 40}` and the huge value is left to the tool. The test
+   asserts `is_error`, the content `error: tool failed (OverflowError)` and
+   that the run goes on; the reviewer appended the same test to a
+   `git archive main` copy and it passes there, so the branch matches
+   `main`. `10**400` is in the `bad` parametrisation too.
+2. LOW (second search): `test_a_second_search_is_checked_against_the_same_question`
+   now makes a third search with `max_price: 80` on "something under 80" and
+   asserts the plain list; mutant C17 is killed.
+3. LOW ("2,5k"): the table row was added; C14 is killed.
+4. LOW (uppercase K): the table row was added; C18 is killed.
+5. LOW (kit test): `src/advisor/amounts.py` is in the core-path list of
+   `scripts/intent-check-lib.test.mjs`; removing `amounts` from the
+   `CORE_CODE` regex fails 1 of 89 kit tests.
+6. Not implemented, by the owner's decision: a few digit amounts still lose
+   their cap ("under 1 000 euros" with U+202F, "1'000", ".5k").
+7. LOW, prose only, still open: the plan's replay counts (773 kept and 130
+   dropped on 35 runs) are 774 and 129 in the reviewer's count; and 3 changed
+   calls in passing stated-amount cases are invented second filters beside
+   the stated one (none flips a `search` check).
+8. Accepted survivors, unchanged (A26-A29, A31, A32, C30, B08, B18).
+
+## Mutations
+
+11 mutants on a private `git archive HEAD` copy (reviewer, never the
+worktree), each a full pytest run: the guard without the try/except,
+catching `ValueError` only, returning True on overflow, the round-3 line
+(`math.isfinite(v)`), no bool check, no isfinite, C17, C14, C18 and the kit
+mutant: killed. G5 (`math.isfinite(v)` inside the try) survives and is
+equivalent (`math.isfinite(10**400)` raises the same `OverflowError`, which
+is caught). The coordinator re-ran C17, C14, C18 and the kit mutant itself:
+each is killed (see below).
+
+## Not checked
+
+- What the model does with the wrapper and note beyond the runs below (a
+  retry with the same filter, a `fallback` answer): none seen.
+- Digit amounts of finding 6.
+
+## Live check
+
+Owed under rule 1 (`src/advisor/prompts/`) and rule 3. On the merged content
+(`ae53c13`, which includes §30, §31 and §32). Setup: Ollama with `qwen3:8b`;
+work in `C:/Users/eric/src/product-advice-agent-wt/33-no-invented-price-cap`
+(no `.env`; do not copy the main one, it pins Haiku); the four questions are
+in `%TEMP%\live33.jsonl`.
+- A. ten repeats (PowerShell):
+  `1..10 | % { uv run advisor-eval --provider ollama --cases $env:TEMP\live33.jsonl --report-dir $env:TEMP\live33-r5 }`
+  (ignore PASS/FAIL).
+- B. tally the searches that ran:
+  `uv run python -c "import json,glob,os,collections as C; t=C.Counter(); [t.update([(c['id'], 'no search' if not c['searches'] else ('capped' if any(k in s for s in c['searches'] for k in ('max_price','min_price')) else 'uncapped'))]) for f in glob.glob(os.path.expandvars(r'%TEMP%\live33-r5\*.json')) for c in json.load(open(f,encoding='utf-8'))['cases']]; [print(k,v) for k,v in sorted(t.items())]"`
+  (a search that ran holds `max_price` or `min_price` only if the filter was
+  applied; `not_applied` shows what the model asked for and the agent dropped).
+- C. as the customer sees it: `uv run advisor "Cheap wireless earbuds for running?"`,
+  `uv run advisor "Any affordable bluetooth speaker for the kitchen?"` and
+  `uv run advisor "A tablet for drawing, around three hundred euros"` (the
+  last is Decision 1: an amount in words runs uncapped).
+- You should see: live-1, live-2 and live-3 with no `max_price` or
+  `min_price` in any search that ran, 10 of 10; live-4 with `max_price`
+  within 1 of 300 in 10 of 10; no "your budget", "your price range",
+  "within your price" or "increase your budget" in the answers to questions
+  that gave no amount; no `fallback` answer.
+- A cap that ran on live-1 to live-3, a dropped cap on live-4, or budget talk
+  is a defect: leave `live_checked:` empty.
+
+## Eval run
+
+- Full run: `evals/runs/20261125T120921Z-ollama.json` (ollama, qwen3:8b), made
+  by the coordinator in the worktree at `ae53c13`, the merged content.
+  `advisor-analysis hashes` exits 0 (cases, prompt, catalogue match).
+  `compare` against `evals/baseline.json` (§30's run, 43/50): 44/50.
+  Fixed (2): `sport-earbuds` and `norvik-fold-cheap-student`. Regressed (1):
+  `norvik-fold-brother-gift`, re-run three times with `--only`: FAIL in 3 of 3,
+  each time "does not cite P-017". Its search is `{keywords: [Norvik Fold],
+  in_stock_only: true}`, with no price filter, so §33's rule is not involved;
+  it is §30's case, which passed once in §30's own run and fails in most
+  runs (the model names the Fold without writing its id): not a regression of
+  this change.
+- Repeats on the merged content (prompt hash `4354ca05…`; the price
+  arguments that ran, ignoring `not_applied`):
+  - live-1 "Cheap wireless earbuds for running?": no price filter in 10 of 10
+    (the agent dropped `max_price` 100 in 8 runs and 50 in 2).
+  - live-2 gaming monitor: no price filter in 10 of 10.
+  - live-3 "Any affordable bluetooth speaker for the kitchen?": no price filter
+    in 10 of 10 (`max_price: 100` dropped in 4 runs).
+  - live-4 "A tablet for drawing, about 300 euros": `max_price: 300` kept in
+    10 of 10 (in 3 runs the model also asked for `min_price: 200`, which the
+    agent dropped).
+  - `--only sport-earbuds,gaming-monitor` x10: both PASS 10 of 10 with no
+    price filter 10 of 10 (round 3: `sport-earbuds` PASS 8 of 10); `not_applied`
+    seen 10 times.
+  - Budget talk: two answers to live-1 say the options "fit your budget and
+    use case" (the customer said "cheap", no amount); none to live-2 or
+    live-3. The answers to live-4 mention a price range, which the customer
+    gave. No `fallback` answer in 40 live runs or 20 pair runs.
+
+## Verified myself vs. taken on trust
+
+- Verified myself (Coordinator, re-run), in the worktree:
+  - mutants C17 (`question if turn == 1 else ''` at `agent.py`), C14 (no
+    decimal-comma replace), C18 (no `.lower()`) and the kit mutant (`amounts`
+    removed from the `CORE_CODE` regex): each KILLED (C17 by
+    `test_a_second_search_is_checked_against_the_same_question`, C14 and C18
+    by the new table rows, the kit mutant by `intent-check-lib.test.mjs`);
+    restored by copy, `git status --short` clean;
+  - `npm run verify` green at `69042ae` (1004 pytest, 490 kit tests) and at
+    the merge `ae53c13` (1024 pytest); `npm run check:intent`: the one error
+    above;
+  - a probe of the merged tool: the Norvik Fold search with category tablet and
+    `max_price: 200` returns the `ignored_filters` wrapper with `results`
+    ending in P-017 and `filters_failed: [category, in_stock_only]`
+    (§30's row inside §33's wrapper, the price filter already dropped);
+  - the full eval run, `hashes`, `compare`, three `--only` re-runs, 10
+    repeats of the four live questions and 10 of the pair, tallied from each
+    report's `searches` and `answer`.
+- Verified by the reviewer: the guard probe; the main-parity test; the 11
+  mutants; `verify`, `test:kit` (490) and `check:intent`; the overflow scan
+  of 262 recorded integer price arguments in 39 reports (0 overflow); the
+  conflict of `main` with the branch (`merge-tree`).
+- Taken on trust: the implementer's failing-first claims in Progress.
+
+---
+
+# Round 3 and earlier (history)
+
+# §33 review — Do not invent a price cap the customer never gave
+
 verdict: rework
 tier: reviewed
 reviewed-commit: 7f0bc5aa1792f0ae86e0aa7cbf2cf5a38df58251
