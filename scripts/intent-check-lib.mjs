@@ -153,7 +153,7 @@ const TEST_RE = [
   /(^|\/)(tests?|__tests__)\//, // anything under a test directory
 ];
 export const CORE_CODE = [
-  /^src\/advisor\/(agent|catalogue|guardrails)\.py$/,
+  /^src\/advisor\/(agent|amounts|catalogue|guardrails)\.py$/,
   /^src\/advisor\/models\//,
   // The eval scorers decide pass or fail; the runner (run.py) is I/O.
   /^src\/advisor\/evals\/(cases|score)\.py$/,
