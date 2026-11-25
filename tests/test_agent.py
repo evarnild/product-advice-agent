@@ -373,10 +373,12 @@ def test_prompt_tells_the_model_to_set_in_stock_only_only_when_asked():
 def test_prompt_tells_the_model_to_set_a_price_filter_only_for_a_stated_amount():
     text = " ".join(load_system_prompt().split())
     assert (
-        "Set `max_price` or `min_price` only when the customer states an amount, "
-        'such as "under 200 euros", "about 900 euros" or "500 max"; otherwise leave '
-        'both off. Words such as "cheap", "budget" or "affordable" are not an amount '
-        "and never set a price filter."
+        "Never invent a price limit. Set `max_price` or `min_price` only when the "
+        'customer writes an amount (a number), such as "under 200 euros", '
+        '"about 900 euros" or "500 max". "Cheap", "budget", "affordable", '
+        '"inexpensive" and "good value" are not an amount: for "Any affordable '
+        'lamp for the desk?" search without `max_price` and `min_price`, and '
+        "prefer the lower-priced results in your answer instead."
     ) in text
 
 
