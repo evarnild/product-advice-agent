@@ -310,3 +310,11 @@ this line is the implementer's to edit. -->
 - Shipped: four lines in `src/advisor/prompts/system.md` after the `in_stock_only` rule; `test_prompt_tells_the_model_to_set_a_price_filter_only_for_a_stated_amount` in `tests/test_agent.py`.
 - Tests: `npm run verify` green, 927 passed (926 before + 1 new).
 - Divergences: none. No eval run or model call was made; the coordinator owes the eval run and the owner the live check.
+
+### Phase 2 — Amendment 1 rework (2026-11-25)
+
+- Commit: cbf4b8b (test and rule together).
+- Failing first: with the test updated to the new bullet and the old prompt, `uv run pytest tests/test_agent.py -k stated_amount` gave 1 failed; after the change it passes.
+- Shipped: the four-line rule is removed from the `search_products` bullet and replaced by the stand-alone "Never invent a price limit" bullet, directly after it, worded as the amendment gives it (with the "Any affordable lamp for the desk?" example). The wording test now asserts that bullet's sentences.
+- Tests: `npm run verify` green, 927 passed (count unchanged: one test updated).
+- Divergences: none. No eval run or model call; the coordinator makes the eval run and the live-check repeats. `status` stays `in-review`.
