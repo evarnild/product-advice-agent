@@ -539,6 +539,75 @@ wording beyond one pinned phrase.
   alone is not in rule 1's list) and is the owner's, after step F. The eval
   run is owed again (`agent.py` and the prompt are in `EVAL_PATHS`).
 
+## Amendment 3 (approved by the owner, 2026-11-25)
+
+In force from the owner's word of 2026-11-25 ("33 option 1", the choice among
+the three options the coordinator gave after the owner's live check; the
+fifth round it needs is taken as granted by that choice). `plan_approved` is
+untouched.
+
+**Why.** The owner's live check of Amendment 2 (ten repeats, qwen3:8b,
+`%TEMP%\live33-r5`) found the code route right (live-1, live-2 and live-3: no
+price filter that ran, 10 of 10; live-4: `max_price` within 1 of 300, 10 of 10)
+but 3 of 10 live-1 answers ("Cheap wireless earbuds for running?") end "These
+options are all in stock and fit your budget and use case". The customer gave
+no amount, so this is budget talk, which the live check counts as a defect;
+the coordinator's round 4 repeats saw it in 2 of 10. Two lines of `system.md`
+invite it: the Amendment 1 bullet ends "prefer the lower-priced results in
+your answer instead", and the empty-result line says "suggest how the customer
+could widen the search (a higher budget, another category)". The intent said
+budget talk "is not a separate rule unless the plan finds it needs one": it
+does.
+
+**Change (prompt wording only; no code, no tool schema, no cases).**
+1. In the "Never invent a price limit" bullet, replace "and prefer the
+   lower-priced results in your answer instead." with: "and put the
+   lower-priced results first in your answer instead. Do not say that the
+   results fit, exceed or are within the customer's budget, price range or
+   price limit unless the customer wrote an amount: just give each product's
+   price."
+2. In the empty-result bullet, replace "(a higher budget, another category)"
+   with "(another category or fewer keywords; a higher price limit only when
+   the customer gave one)".
+
+**Subtasks.**
+1. Update `test_prompt_tells_the_model_to_set_a_price_filter_only_for_a_stated_amount`
+   in `tests/test_agent.py` to assert the changed bullet text, add a wording
+   test for the reworded empty-result line, run them and see them fail first
+   (record it in Progress), then change `system.md`; `npm run verify` green;
+   commit.
+2. Hand over: a Progress entry and `status: in-review`.
+
+**Validation (the coordinator runs the model parts).**
+- B. `npm run verify`, `npm run check:intent`.
+- C. Full eval run, then `hashes` and `compare` (the prompt hash changes);
+  re-run each regressed case three times with `--only` before calling it a
+  regression.
+- D. The four live questions ten times (`%TEMP%\live33.jsonl`), tallied from the
+  reports: live-1, live-2 and live-3 must still run with no price filter in 10
+  of 10, live-4 must keep `max_price` within 1 of 300 in 10 of 10, and the
+  answers to live-1, live-2 and live-3 must contain none of "your budget",
+  "your price range", "within your price", "price limit", "increase your
+  budget" or "fit your budget" (a regex over each answer), 0 of 30.
+- E. `--only sport-earbuds,gaming-monitor` x10 as before.
+- F. Then the owner repeats the live check (the plan's steps).
+
+**Risks.** The model may still say it ("fit your budget") despite the wording:
+the earlier wording was ignored for "affordable" before the code route. If D
+still shows budget talk in more than 2 of 30, the next options are a
+deterministic output check (the coordinator's option 2) or accepting it as a
+known gap with a follow-up intent: both are the owner's decision, not this
+amendment. The new wording may also make the model refuse to mention a
+stated amount ("within your price range" for live-4): D reads live-4 for
+that and a stated amount may be echoed.
+
+**Intent changes (applied):** Constraints, the line "The answer must not
+mention a budget the customer did not give; this follows from no cap being
+set and is not a separate rule unless the plan finds it needs one." becomes
+"The answer must not mention a budget the customer did not give; the live
+check showed this does not follow from no cap being set, so the prompt says
+so (Amendment 3)."
+
 ## Progress
 
 <!-- The implementer appends here, one entry per phase: date, commits, what
