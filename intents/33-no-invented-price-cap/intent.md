@@ -69,9 +69,9 @@ budget they never set.
   (`tests/test_agent.py`) pins the new rule but proves nothing about the
   model. The code rule is proven by unit tests with the scripted fake model
   client; the prompt wording and the model's behaviour by the eval runs.
-- The answer must not mention a budget the customer did not give; this
-  follows from no cap being set and is not a separate rule unless the plan
-  finds it needs one.
+- The answer must not mention a budget the customer did not give; the live
+  check showed this does not follow from no cap being set, so the prompt says
+  so (Amendment 3, owner's "33 option 1", 2026-11-25).
 - Out of scope: §31 (answers without any search), §30 (out-of-stock
   answers), and the `in_stock_only: True` that `sport-earbuds` also sets
   without being asked (noted, not fixed here).
