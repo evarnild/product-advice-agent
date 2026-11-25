@@ -2,17 +2,17 @@
 id: 35
 slug: invented-product-names
 type: feature
-status: accepted
+status: done
 title: Catch an answer that names a product the catalogue does not have
 review_tier:
 intent_accepted: 2026-11-25 by-agent    # owner: "accept 31, 32, 33, 35"
 spec_accepted: 2026-11-25 by-agent    # owner: "accept 36, 35 defaults" (to the spec stop)
 plan_approved: 2026-11-25 by-agent    # auto: owner "/auto 35" (auto_authorized 2026-11-25)
 live_checked:
-merged:
+merged: d6b4cbf    # 2026-11-25, merged by Claude on the owner's explicit request in chat
 auto_authorized: 2026-11-25 by-agent    # owner: "/auto 30 /auto 35" (resumed)
-auto_round:
-auto_stopped:
+auto_round: 3
+auto_stopped: ready for /deliver
 follows_up:
 links:
   - intents/25-cited-id-name-mismatch    the names check this one goes beyond
