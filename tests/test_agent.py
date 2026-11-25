@@ -481,8 +481,19 @@ def test_prompt_tells_the_model_to_set_a_price_filter_only_for_a_stated_amount()
         '"about 900 euros" or "500 max". "Cheap", "budget", "affordable", '
         '"inexpensive" and "good value" are not an amount: for "Any affordable '
         'lamp for the desk?" search without `max_price` and `min_price`, and '
-        "prefer the lower-priced results in your answer instead."
+        "put the lower-priced results first in your answer instead. Do not say that "
+        "the results fit, exceed or are within the customer's budget, price range or "
+        "price limit unless the customer wrote an amount: just give each product's price."
     ) in text
+
+
+def test_prompt_empty_result_line_does_not_offer_a_higher_budget_unprompted():
+    text = " ".join(load_system_prompt().split())
+    assert (
+        "suggest how the customer could widen the search (another category or fewer "
+        "keywords; a higher price limit only when the customer gave one)."
+    ) in text
+    assert "a higher budget" not in text
 
 
 def test_committed_catalogue_student_laptop_under_700_finds_p009():
