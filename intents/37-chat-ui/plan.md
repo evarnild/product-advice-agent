@@ -431,3 +431,9 @@ no test asserts only that "a page contains text".
 <!-- The implementer appends here, one entry per phase: date, commits, what
 shipped, test counts, anything that diverged from the plan. Nothing above
 this line is the implementer's to edit. -->
+
+### 2026-12-07 - build (subtasks 1-6)
+
+Commits: conversation.py + CORE_CODE entry; `history` on `run_agent` / `answer_question`; chat.py, `advisor-chat` and tests; docs (hashes in the final report). Shipped as planned; `cli.py`, `tracer.py`, `tracing.py`, `guardrails.py`, models, prompts, evals and infra are untouched. `npm run verify` green, 1131 Python tests passing (new: test_conversation, test_chat, test_chat_cli, additions to test_agent, test_guardrails, test_boundaries).
+
+Divergences: (1) handlers take `request: Request` and read `request.session`; FastHTML 0.14.14 only injects `session` for an unannotated parameter, which mypy strict forbids. (2) The page shows the note with the count of dropped turns ("your first N messages", as the plan's live check). (3) Tests use a small `Answerer` model double (one search, then the queued answer) because the agent nudges a text-only first reply, which would double the requests per turn. (4) `main` also catches a failing `client_factory` and exits 1 with `UNAVAILABLE`. (5) §33 is merged, so `amounts.py` and `_execute(..., question)` were used as found. The eval run (Validation) is owed and not done here; no mutation runs were made.

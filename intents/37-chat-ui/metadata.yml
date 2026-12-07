@@ -2,7 +2,7 @@
 id: 37
 slug: chat-ui
 type: feature
-status: accepted
+status: in-review
 title: A very simple chat UI with multi-turn conversation
 review_tier: reviewed    # a new user-facing surface and the core agent loop (by meaning)
 intent_accepted: 2026-11-25 by-agent    # owner: "accept 37 /auto 37"
