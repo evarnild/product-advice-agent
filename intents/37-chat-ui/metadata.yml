@@ -12,7 +12,7 @@ live_checked: 2026-12-07 by-agent    # owner: "37 live checked"
 merged:
 auto_authorized: 2026-12-07 by-agent    # owner: "37 live checked /auto 37"
 auto_round: 2
-auto_stopped:
+auto_stopped: ready for /deliver
 follows_up:
 links:
   - intents/1-stack-and-skeleton    listed "a UI" as a later intent; the constraints (local data, autonomy)
