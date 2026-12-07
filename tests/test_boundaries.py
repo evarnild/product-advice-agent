@@ -119,9 +119,9 @@ def test_eval_runner_langfuse_variables_match_the_tracing_module():
 # --- §9: the web framework lives in the viewer only -------------------------
 
 
-def test_only_the_viewer_imports_the_web_framework():
+def test_only_the_viewer_and_the_chat_import_the_web_framework():
     for package in ("fasthtml", "starlette", "uvicorn"):
-        assert _importers(package) == {"evals/view.py"}, package
+        assert _importers(package) == {"evals/view.py", "chat.py"}, package
 
 
 _WEB = ("fasthtml", "starlette", "uvicorn")
@@ -150,6 +150,15 @@ def test_pure_analysis_modules_load_no_web_framework_and_no_sdk():
 def test_the_command_and_the_runner_load_no_web_framework_until_view_runs():
     result = _loads_none_of("advisor.evals.analysis,advisor.evals.run", _WEB + _SDKS)
     assert result.returncode == 0, result.stdout[:500] + result.stderr[-500:]
+
+
+def test_the_core_and_the_command_load_no_web_framework():
+    modules = (
+        "advisor.cli,advisor.agent,advisor.conversation,advisor.evals.run,advisor.evals.analysis"
+    )
+    result = _loads_none_of(modules, _WEB)
+    assert result.returncode == 0, result.stdout[:500] + result.stderr[-500:]
+    assert _loads_none_of("advisor.chat", _WEB).returncode == 1
 
 
 def test_the_checker_catches_a_banned_import():

@@ -18,6 +18,7 @@ from advisor.catalogue import (
     named_products,
     search_products,
 )
+from advisor.conversation import Turn, customer_text
 from advisor.guardrails import REFUSAL_TEXT, check_input, check_output
 from advisor.models.base import (
     Message,
@@ -213,18 +214,34 @@ def _execute(call: ToolCall, tools: dict[str, Tool], tracer: Tracer, question: s
 
 
 def run_agent(
-    question: str, client: ModelClient, tools: Sequence[Tool], tracer: Tracer
+    question: str,
+    client: ModelClient,
+    tools: Sequence[Tool],
+    tracer: Tracer,
+    history: Sequence[Turn] = (),
 ) -> AgentResult:
     """Ask the model, run the tools it calls, repeat until final text or MAX_TURNS.
 
     A text-only reply before any search_products call is not taken as the
     answer the first time: the agent keeps it, adds SEARCH_FIRST_TEXT and asks
     again (once per run, never on the last turn). Text after that is the answer.
+
+    `history` is the earlier turns of a conversation, oldest first (§37).
     """
     system = load_system_prompt()
     by_name = {t.spec.name: t for t in tools}
     specs = [t.spec for t in tools]
-    messages: list[Message] = [Message("user", question)]
+    # §37: earlier turns are replayed as plain question/answer text only. Earlier
+    # tool calls and results are not replayed: they are large, the answers already
+    # say what mattered, and a replayed row could be stale.
+    messages: list[Message] = []
+    for earlier in history:
+        messages.append(Message("user", earlier.question))
+        messages.append(Message("assistant", earlier.answer))
+    messages.append(Message("user", question))
+    # §37: the amounts the customer stated are in their own turns (the history's
+    # questions and this one), never in an answer; a dropped turn no longer counts.
+    stated = customer_text(tuple(history), question)
     searched = False
     asked = False
     for turn in range(1, MAX_TURNS + 1):
@@ -240,13 +257,17 @@ def run_agent(
             continue
         messages.append(Message("assistant", reply.text or "", reply.tool_calls))
         searched = searched or any(c.name == "search_products" for c in reply.tool_calls)
-        results = tuple(_execute(c, by_name, tracer, question) for c in reply.tool_calls)
+        results = tuple(_execute(c, by_name, tracer, stated) for c in reply.tool_calls)
         messages.append(Message("user", tool_results=results))
     return AgentResult(FALLBACK_ANSWER, MAX_TURNS, True)
 
 
 def answer_question(
-    question: str, client: ModelClient, tools: Sequence[Tool], tracer: Tracer
+    question: str,
+    client: ModelClient,
+    tools: Sequence[Tool],
+    tracer: Tracer,
+    history: Sequence[Turn] = (),
 ) -> str:
     """The whole pipeline: input guardrail, agent, output guardrail.
 
@@ -260,7 +281,7 @@ def answer_question(
         tracer.finish(REFUSAL_TEXT)
         return REFUSAL_TEXT
     try:
-        answer = run_agent(question, client, tools, tracer).answer
+        answer = run_agent(question, client, tools, tracer, history).answer
     except Exception as e:
         # A failed run still closes its trace (level ERROR), then the CLI
         # reports the failure. Only the exception class and message are

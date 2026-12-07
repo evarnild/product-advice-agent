@@ -13,6 +13,7 @@ dependencies = [
 
 [project.scripts]
 advisor = "advisor.cli:main"
+advisor-chat = "advisor.chat:main"
 advisor-eval = "advisor.evals.run:main"
 advisor-analysis = "advisor.evals.analysis:main"
 

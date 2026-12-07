@@ -77,6 +77,22 @@ catalogue, the agent asks it once to search first. A blank question exits 2 with
 another model or network failure prints "The advisor is unavailable right now."
 and exits 1 (`--debug` shows the traceback).
 
+## Chat in a browser
+
+```
+uv run advisor-chat            # then open http://127.0.0.1:5300
+uv run advisor-chat --port 5400
+```
+
+A one-page chat where you ask follow-up questions. The advisor sees your last 6
+exchanges (questions and the answers shown, not earlier search results); older
+ones are dropped from what it sees and the page says so. "New conversation" starts
+again. It is local only: bound to 127.0.0.1, no login, nothing saved to disk, up to
+20 conversations kept in memory and forgotten on restart. A request with another
+`Host`, or a POST from another site, gets 403. With the Langfuse variables set,
+each turn is its own trace tagged `chat`, `conversation:<id>` and `turn:<n>`. The
+default provider is still local Ollama (`ADVISOR_MODEL_PROVIDER` as above).
+
 ## Trace to a local Langfuse (optional)
 
 ```

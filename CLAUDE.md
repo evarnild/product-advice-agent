@@ -31,6 +31,7 @@ npm run test:kit      # node --test over scripts/*.test.mjs
 npm run verify:product  # the product half of verify (uv run ruff/mypy/pytest)
 npm run setup:worktree  # uv sync --frozen: installs the product's dependencies
 uv run advisor "<question>"  # run the agent (local Ollama by default; ANTHROPIC_API_KEY only for anthropic, see README.md)
+uv run advisor-chat [--port N]  # the chat page on http://127.0.0.1:5300 (local, multi-turn; README.md "Chat in a browser")
 uv run advisor-analysis generate|view|taxonomy|counts|queue|import|judge|judge-validate  # error analysis on top of the evals (README.md; generate, taxonomy, judge and judge-validate call a model; queue and import need the three LANGFUSE_* variables)
 uv run advisor-eval  # score the agent on evals/cases.jsonl with a real model (README.md "Evaluating answers"; not part of verify)
 uv run advisor-analysis owes-run|baseline|compare|hashes  # does a change owe an eval run; the committed baseline; flips against it; do a report's hashes match the files (no model; README.md "Eval runs")
@@ -216,9 +217,9 @@ over a `ModelClient` it is given), and `dimensions` in `cases.py`. I/O:
 `analysis.py` (the subcommands `generate`, `view`, `taxonomy`, `counts`,
 `queue` and `import`, files, clock, exit codes; it imports `advisor.tracing`
 only inside `queue`, `import` and `judge`) and `view.py`,
-the local FastHTML label viewer, the only module that imports `fasthtml`,
-`starlette` or `uvicorn` (`tests/test_boundaries.py`); it binds 127.0.0.1
-only. The prompts for `generate` and `taxonomy` are `src/advisor/evals/prompts/*.md`.
+the local FastHTML label viewer; `view.py` and `chat.py` are the only modules that
+import `fasthtml`, `starlette` or `uvicorn` (`tests/test_boundaries.py`); both bind
+127.0.0.1 only. The prompts for `generate` and `taxonomy` are `src/advisor/evals/prompts/*.md`.
 `run.py` also records turns, tool results and guardrail checks per case.
 Committed data: `evals/cases.jsonl` (the 50 cases, §15), `evals/labels/*.jsonl`,
 `evals/taxonomy.json` (format in README.md "Error analysis"). `evals/generated.jsonl`
@@ -233,8 +234,13 @@ A report's content hashes read CRLF as LF (`content_sha256`, `hash_form: "lf"`, 
 protocol and the no-op, SDK-free and without I/O, so the pure modules
 import it.
 
+**Conversations** (§37): `conversation.py` is pure core (`Turn`, the 6-turn window,
+`customer_text`, the in-memory `ConversationStore` of at most 20); `run_agent` and
+`answer_question` take `history=()`. `chat.py` is I/O: the one-page FastHTML chat
+and `advisor-chat`, one trace per turn tagged `chat`, `conversation:<id>`, `turn:<n>`.
+
 **I/O and wiring** (not core; the live check covers them): `cli.py` (entry
-point, exit codes), `config.py` (environment and `.env`), `tracing.py` (the
+point, exit codes), `chat.py` (the chat entry point, above), `config.py` (environment and `.env`), `tracing.py` (the
 Langfuse tracer, `SafeTracer`, `make_tracer`, and `LangfuseAnnotations` /
 `make_annotations`, the only code that calls Langfuse's queue, score-config,
 score and observation APIs; a tool observation carries the rows the tool returned; it re-exports `Tracer` and
@@ -285,11 +291,11 @@ never in a queue and never named `pass`. Committed data: `evals/judge/split.json
   and the CLI then skips the key check and passes no key.
 
 **Live checks (`REVIEW-POLICY.md` → "Live checks", rule 1)** are owed for
-changes to `src/advisor/cli.py`, `src/advisor/models/`,
+changes to `src/advisor/cli.py`, `src/advisor/chat.py`, `src/advisor/models/`,
 `src/advisor/tracing.py`, `src/advisor/prompts/` and `infra/`.
 
 **Reviewed tier by meaning**: `src/advisor/prompts/**`,
-`src/advisor/guardrails.py`, `src/advisor/cli.py`, `src/advisor/config.py`,
+`src/advisor/guardrails.py`, `src/advisor/cli.py`, `src/advisor/chat.py`, `src/advisor/config.py`,
 `.env.example` files, `src/advisor/tracing.py`.
 
 ## Conventions that already apply

@@ -878,3 +878,95 @@ def test_named_product_passing_every_filter_but_cut_by_limit_is_not_appended():
     assert len(rows) == 10
     assert "P-017" not in [r["id"] for r in rows]
     assert all("filters_failed" not in r for r in rows)
+
+
+# --- §37: history ------------------------------------------------------------
+
+from advisor.conversation import Turn  # noqa: E402
+
+
+def test_no_history_sends_exactly_the_question():
+    def run(**kw):
+        fake = ScriptedModelClient([call({"category": "phone"}), final("ok")])
+        tracer = RecordingTracer()
+        run_agent("phones?", fake, [search_tool(CAT)], tracer, **kw)
+        return fake.requests, tracer.events
+
+    plain = run()
+    assert plain[0][0].messages == (Message("user", "phones?"),)
+    assert run(history=()) == plain
+
+
+def test_history_is_replayed_as_user_assistant_pairs_then_the_question():
+    history = (Turn("q1", "a1"), Turn("q2", "a2"))
+    fake = ScriptedModelClient([call({"category": "phone"}), final("a3")])
+    run_agent("q3", fake, [search_tool(CAT)], NoopTracer(), history)
+    expected = (
+        Message("user", "q1"),
+        Message("assistant", "a1"),
+        Message("user", "q2"),
+        Message("assistant", "a2"),
+        Message("user", "q3"),
+    )
+    assert fake.requests[0].messages == expected
+    assert fake.requests[1].messages[:5] == expected
+    for m in fake.requests[0].messages:
+        assert not m.tool_calls and not m.tool_results
+
+
+def test_a_followup_after_a_search_does_not_replay_earlier_tool_results():
+    first = ScriptedModelClient([call({"category": "phone"}), final("Try P-002.")])
+    run_agent("phones?", first, [search_tool(CAT)], NoopTracer())
+    second = ScriptedModelClient([final("ok")], repeat_last=True)
+    run_agent(
+        "cheaper?", second, [search_tool(CAT)], NoopTracer(), (Turn("phones?", "Try P-002."),)
+    )
+    assert all(not m.tool_results and not m.tool_calls for m in second.requests[0].messages)
+
+
+def test_answer_question_returns_str_and_does_not_touch_the_history():
+    history = (Turn("q1", "a1"),)
+    fake = ScriptedModelClient([call({"category": "phone"}), final("a2")])
+    out = answer_question("q2", fake, [search_tool(CAT)], NoopTracer(), history)
+    assert out == "a2"
+    assert history == (Turn("q1", "a1"),)
+    assert fake.requests[0].messages[0] == Message("user", "q1")
+
+
+def test_the_tracer_begins_with_the_current_question_only():
+    tracer = RecordingTracer()
+    fake = ScriptedModelClient([call({"category": "phone"}), final("a2")])
+    answer_question("q2", fake, [search_tool(CAT)], tracer, (Turn("q1", "a1"),))
+    assert tracer.events[0] == ("begin", "q2")
+
+
+def test_a_followup_answered_without_searching_gets_the_search_first_text_once():
+    fake = ScriptedModelClient([final("from memory"), final("still no search")])
+    result = run_agent("and cheaper?", fake, [search_tool(CAT)], NoopTracer(), (Turn("q", "a"),))
+    assert result.answer == "still no search"
+    assert len(fake.requests) == 2
+    nudges = [m for m in fake.requests[1].messages if m.text == SEARCH_FIRST_TEXT]
+    assert len(nudges) == 1
+
+
+def test_a_price_limit_stated_in_an_earlier_customer_turn_is_kept():
+    fake = ScriptedModelClient([call({"category": "phone", "max_price": 150}), final("ok")])
+    history = (Turn("phones under 150 euros", "Try P-001."),)
+    run_agent("and in stock?", fake, [search_tool(CAT)], NoopTracer(), history)
+    (res,) = tool_results_sent(fake.requests[1])
+    assert isinstance(json.loads(res.content), list)
+
+
+def test_a_number_only_in_an_earlier_answer_is_dropped():
+    fake = ScriptedModelClient([call({"category": "phone", "max_price": 150}), final("ok")])
+    history = (Turn("anything good?", "Try X at 150 euros"),)
+    run_agent("and in stock?", fake, [search_tool(CAT)], NoopTracer(), history)
+    body = json.loads(tool_results_sent(fake.requests[1])[0].content)
+    assert body["ignored_filters"] == {"max_price": 150}
+
+
+def test_history_empty_gives_the_old_behaviour_for_the_price_rule():
+    fake = ScriptedModelClient([call({"max_price": 150}), final("ok")])
+    run_agent("something good", fake, [search_tool(CAT)], NoopTracer(), ())
+    body = json.loads(tool_results_sent(fake.requests[1])[0].content)
+    assert body["ignored_filters"] == {"max_price": 150}
