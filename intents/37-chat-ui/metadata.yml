@@ -12,7 +12,7 @@ live_checked:
 merged:
 auto_authorized: 2026-12-07 by-agent    # owner: "a /auto 37"
 auto_round: 2
-auto_stopped:
+auto_stopped: eval regressions
 follows_up:
 links:
   - intents/1-stack-and-skeleton    listed "a UI" as a later intent; the constraints (local data, autonomy)
