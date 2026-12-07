@@ -11,8 +11,8 @@ plan_approved: 2026-11-25 by-agent    # auto: owner "/auto 37" (auto_authorized 
 live_checked:
 merged:
 auto_authorized: 2026-12-07 by-agent    # owner: "/auto 37" (resumed)
-auto_round:
-auto_stopped: blocked by 33
+auto_round: 1
+auto_stopped:
 follows_up:
 links:
   - intents/1-stack-and-skeleton    listed "a UI" as a later intent; the constraints (local data, autonomy)
