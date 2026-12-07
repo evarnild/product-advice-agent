@@ -69,3 +69,22 @@ def test_blocked_output_replaces_answer(monkeypatch):
     assert answer_question("q", fake, [search_tool(CAT)], tracer) == REFUSAL_TEXT
     assert seen == ["Buy P-001."]
     assert tracer.events[-1] == ("finish", REFUSAL_TEXT)
+
+
+def test_a_blocked_input_with_a_history_never_reaches_the_model(monkeypatch):
+    from advisor.conversation import Turn
+
+    monkeypatch.setattr(agent, "check_input", lambda q: Verdict(False, "off topic"))
+    fake = _fake()
+    out = answer_question("q", fake, [search_tool(CAT)], RecordingTracer(), (Turn("a", "b"),))
+    assert out == REFUSAL_TEXT
+    assert fake.requests == []
+
+
+def test_a_blocked_output_with_a_history_is_refused(monkeypatch):
+    from advisor.conversation import Turn
+
+    monkeypatch.setattr(agent, "check_output", lambda a: Verdict(False, "bad"))
+    fake = _fake()
+    out = answer_question("q", fake, [search_tool(CAT)], RecordingTracer(), (Turn("a", "b"),))
+    assert out == REFUSAL_TEXT
