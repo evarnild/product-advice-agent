@@ -3,6 +3,107 @@
 
 verdict: escalate
 tier: reviewed
+reviewed-commit: 63c2ddb697abce10c1ce010c0cc34f1ac4b02254
+main: 412a0d3
+round: 6
+sampled: no
+run: manual
+live-check: owed
+
+Round 6 reviews the delta only. Round 5 reviewed `a8d6596`. After that,
+`main` (§36, up to `412a0d3`) was merged in at `951b56d`, and the owner's
+live check was recorded at `63c2ddb`. `/deliver 33` stopped on that merge
+("unreviewed-changes"). The branch is 0 behind `main`, so no update was
+needed.
+
+The delta `git diff a8d6596 63c2ddb` covers 20 files outside
+`intents/33-no-invented-price-cap/`. All of them are §36's and §37's files
+(agents, skills, `AGENTS.md`, `CLAUDE.md`, `intents/36-*`, `intents/37-*`,
+`intents/README.md`, `scripts/kit-texts.test.mjs`, `scripts/stats-lib*.mjs`).
+19 of the 20 are byte-identical to `main`. The one that differs is
+`CLAUDE.md`, and only by §33's own hunk (the `amounts.py` bullet and the
+`agent.py` §30/§33 sentence), now at line 172 instead of 168. §33's diff
+against `main` with its intent folder left out is the same text at
+`a8d6596` and at `63c2ddb`; the only differences are the CLAUDE.md index
+hashes and hunk offset. The merge brought no product change, no conflict
+resolution and nothing under `src/`, `tests/` or `evals/`. Round 5's
+findings, mutations and eval evidence therefore stand as written below.
+
+Tier: Reviewed (path `src/advisor/prompts/**`, and `review_tier: reviewed`
+in the metadata). There are no findings that need rework. The owner has
+already read §33's diff; the new lines are `main`'s.
+
+## Passes
+
+| # | Pass | Result |
+| --- | --- | --- |
+| 1 | Intent and plan match | pass: the delta holds no §33 change; §33's diff against `main` is the same as in round 5 |
+| 2 | Type check | pass (below) |
+| 3 | Behaviour against the intent | pass: round 5's evidence; the eval run's hashes still match (below) |
+| 4 | Tests prove the behaviour | not re-run: the delta changes no §33 line, so round 5's mutants (12 of 14 killed, 2 expected survivors) stand |
+| 5 | Conventions | pass: nothing under `src/` changed in the delta |
+| 6 | Numbers in prose | pass: 1054 pytest in `verify` at `63c2ddb` |
+| 7 | Documentation | pass: §33's `CLAUDE.md` hunk sits correctly after §36's edits |
+| 8 | Guardrails and hygiene | pass: no new dependency, no secret in the delta |
+| 9 | Repo-specific footguns | pass: none listed |
+
+## Type check
+
+```
+type-check: PASS (intent 33, fix)
+  note:  10 file(s), 444 line(s) changed outside intents/.
+```
+
+## Findings
+
+None new. Round 5's LOW (round 4's `## Live check` names `ae53c13`) stays
+as "worth a look".
+
+## Not checked
+
+- No mutants were run on this round: the delta has no §33 behavioural line.
+- No model was called in this round. The live behaviour rests on round 5's
+  repeats and on the owner's live check (`live_checked: 2026-11-25`). That
+  check was made on content whose product files are identical to
+  `63c2ddb`'s.
+- §36's own files were not reviewed again here. They were reviewed and
+  merged under §36.
+
+## Live check
+
+- owed: rule 1 (`src/advisor/prompts/system.md`). Already recorded,
+  `live_checked: 2026-11-25 by-agent` (owner: "33 live checked"), on
+  product content unchanged since. The steps are in round 5 below.
+
+## Eval run
+
+- Full run: `evals/runs/20261125T144610Z-ollama.json` (ollama, qwen3:8b),
+  from round 5. `uv run advisor-analysis hashes` on it in the worktree at
+  `63c2ddb` exits 0: cases, prompt and catalogue match. Comparison
+  (44/50 against the 41/50 baseline, 0 regressed, 3 fixed) is in round 5.
+
+## Verified myself vs. taken on trust
+
+- `git rev-list --count fix/33-no-invented-price-cap..main`: 0.
+- `git diff --name-only a8d6596 fix/33-…` without `intents/33-*`: 20 files;
+  `git diff --quiet main fix/33-… -- <file>` on each: only `CLAUDE.md`
+  differs, and `git diff main fix/33-… -- CLAUDE.md` is §33's hunk alone.
+- §33's diff against `main` without its intent folder, at `a8d6596` (against
+  its merge base) and at `63c2ddb`: the same apart from the index line and
+  hunk offset.
+- `npm run verify` in the worktree at `63c2ddb`: green, 1054 pytest passed.
+- `npm run check:intent`: PASS (above).
+- `uv run advisor-analysis owes-run --base main`: owed (`agent.py`,
+  `prompts/system.md`); `hashes` on the round 5 report: exit 0.
+- `npm run sdlc:scan -- --sample-due manual --exclude 33`: sampled: no.
+- Taken on trust: round 5's mutation results and live repeats, not re-run.
+
+# Round 5 (history)
+
+# §33 review — Do not invent a price cap the customer never gave
+
+verdict: escalate
+tier: reviewed
 reviewed-commit: a8d6596d57606db3c1d54aaf82cbf3f7f09fe466
 main: bba777f
 round: 5
