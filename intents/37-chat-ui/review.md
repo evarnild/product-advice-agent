@@ -1,6 +1,301 @@
 <!-- generated-by: product-advice-agent/review@0.2.0 -->
 # §37 review — A very simple chat UI with multi-turn conversation
 
+verdict: escalate
+tier: reviewed
+reviewed-commit: ab06751
+main: 71cc0c7
+round: 2
+sampled: no
+run: auto
+live-check: owed
+
+Round 2 reviews the rework of round 1 (`git diff 2466684 ab06751`) and the
+whole branch. All 9 round-1 findings are resolved or carried as "Worth a
+look". No finding needs rework or a decision. The eval regressions were
+accepted by the owner ("accept regressions").
+
+Tier: Reviewed. `metadata.yml` sets `review_tier: reviewed`. The diff also
+touches `REVIEW-POLICY.md`, `scripts/intent-check-lib.mjs` and
+`src/advisor/chat.py` (Reviewed by meaning since Amendment 1). The owner reads
+the diff.
+
+## Passes
+
+| # | Pass | Result |
+| --- | --- | --- |
+| 1 | Intent and plan match | pass: the rework does what round 1 asked, plus subtask 7 (Amendment 1), and nothing more; divergence 4 now has a test |
+| 2 | Type check | pass apart from the owner's live-check gate (below) |
+| 3 | Behaviour against the spec | pass: round-1 finding 1 is resolved; eval regressions accepted by the owner (below) |
+| 4 | Tests prove the behaviour | findings (1): 25 mutants, 23 killed, 2 survived (C14, C14b: finding 2, Worth a look) |
+| 5 | Conventions (`CLAUDE.md`) | pass: no new import; the rework touches only `chat.py` and tests |
+| 6 | Numbers in prose | pass: 1135 pytest (1131 + 4 new), reproduced |
+| 7 | Documentation | pass: `CLAUDE.md` and `REVIEW-POLICY.md` list `chat.py` as Amendment 1 says; README's "Chat in a browser" is still accurate |
+| 8 | Guardrails and hygiene | pass: no dependency or secret; the refusal text goes through `_page`, which escapes it |
+| 9 | Repository-specific footguns | pass (the list is empty) |
+
+## Type check
+
+```
+type-check: FAIL (intent 37, feature)
+  error: A live check is owed and not recorded. Do the steps in intents/37-chat-ui/review.md → ## Live check, then set live_checked: <date> in intents/37-chat-ui/metadata.yml.
+  note:  15 file(s), 1284 line(s) changed outside intents/.
+```
+
+The only error is the owed live check, the owner's gate (the review skill's
+one exception), not rework.
+
+## Round-1 findings and their resolution
+
+1. **HIGH, the refusal was never shown: resolved.**
+   - **The fix.** `chat.py:195` keeps `take_turn`'s answer. At `:200-202`,
+     on `REFUSAL_TEXT`, the handler re-renders the page with the refusal as
+     the message line: status 200, no draft, nothing added to `history` or
+     `transcript`.
+   - **Tests.** `tests/test_chat.py:171-201` checks:
+     - the refusal is on the POST response, for an input block and for an
+       output block;
+     - it appears exactly once;
+     - the status is 200;
+     - `q2` is in neither the response nor the next GET;
+     - the refusal is gone on the next GET.
+   - **The 200 needs no decision.** It meets B4/AC5 and the plan's
+     "refusal on the page", and it is the fix round 1 prescribed. B6's 303 is
+     for a request that runs a turn. Plan A5's codes are for errors.
+2. **MEDIUM, H6: resolved.** The table rows for Origin
+   `http://127.0.0.1:53001` and Host `127.0.0.1:53001` kill H6 and H6b.
+3. **MEDIUM, M9: resolved.** The draft is asserted on the UNAVAILABLE path
+   (`tests/test_chat.py:325`).
+4. **MEDIUM, X6 and X7: resolved.**
+   `test_a_failing_client_factory_exits_1_with_unavailable_and_serves_nothing`
+   (`tests/test_chat_cli.py:92-106`) checks:
+   - exit 1;
+   - `UNAVAILABLE` on stderr;
+   - a traceback only with `--debug`;
+   - `serve` never called.
+5. **MEDIUM, `chat.py` missing from the lists: resolved by Amendment 1**
+   (owner: "a").
+   - `REVIEW-POLICY.md` changes exactly two lines. The Reviewed row's
+     "by meaning" list and live-check rule 1 each gain `src/advisor/chat.py`.
+   - `CLAUDE.md` gets the same two additions, plus "I/O and wiring".
+   - `AGENTS.md` has none of these lists.
+6. **LOW, C12: resolved** (`tests/test_conversation.py:22-28`).
+7. **LOW, the ignored `repeat_last` parameter: resolved** (removed).
+8. **LOW, C14: unchanged.** Carried as finding 2.
+9. **LOW, a derived cap is dropped (B8): unchanged by design.** Carried as
+   finding 3.
+
+## Findings
+
+1. **LOW** `src/advisor/chat.py:200-202`: reloading the refusal page resends
+   the refused question.
+   - **Why.** The refusal is a 200 response to a POST, so a browser reload
+     (after its "resubmit?" prompt) posts it again. The 422 and 503 pages
+     already behave this way under plan A5.
+   - **Cost.** A turn number and a trace; for an output block, a second
+     model call.
+   - **Today.** The guardrails allow everything, so it cannot happen yet.
+   - **If B6 should also hold for refusals:** keep the refusal in the
+     session, redirect 303, and show it once on the next GET.
+   - Worth a look.
+2. **LOW** `src/advisor/conversation.py:64,75`: mutants C14 and C14b survive.
+   - **What they do.** `with self._guard:` becomes `if True:`, in
+     `get_or_create` and in `reset`. No test drives the store from
+     concurrent threads.
+   - **What is tested.** The per-conversation lock is
+     (`test_two_turns_of_one_conversation_never_overlap`).
+   - Worth a look.
+3. **LOW**, model behaviour only: a `max_price` the model derives from an
+   earlier answer is dropped with the §33 note (B8, as accepted). The live
+   check watches it. Worth a look.
+
+## Mutations
+
+The reviewer ran 25 mutants. They ran in two private `git archive ab06751`
+copies under the scratchpad (`r37r2`, `r37r2b`), never in the worktree, with
+a baseline of 1135 passed. For each mutant the harness:
+
+- asserted the target pattern occurred exactly once and that the file changed;
+- ran the full suite with `-x`;
+- restored the file and asserted it was byte-equal to the original.
+
+The rework's lines (`chat.py:195`, `:200-202`):
+
+| Id | Mutation | Result |
+| --- | --- | --- |
+| R1 | `if answer == REFUSAL_TEXT:` → `if False:` | killed: `test_a_blocked_input_gives_the_refusal_and_stays_out_of_the_history` |
+| R2 | refusal response → 422 | killed: `test_a_refusal_is_not_shown_as_a_turn_in_the_history_but_the_user_sees_it_once` |
+| R3 | refusal page keeps `draft=text` | killed: same test |
+| R4 | `error=REFUSAL_TEXT` → `""` | killed: `test_a_blocked_input_gives_the_refusal…` |
+| R5 | refusal returns a 303 redirect (round-1 behaviour) | killed: `test_a_blocked_input_gives_the_refusal…` |
+| R6 | the answer ignored | killed: `test_post_ask_redirects_303_and_reloading_does_not_resubmit` |
+| R7 | `==` → `!=` | killed: same test |
+
+Round-1 survivors:
+
+| Id | Mutation | Result |
+| --- | --- | --- |
+| H6 | Origin membership → `startswith` | killed: `test_request_allowed_table[127.0.0.1:5300-http://127.0.0.1:53001-POST-False]` |
+| H6b | Host membership → `startswith` | killed: `test_request_allowed_table[127.0.0.1:53001-None-GET-False]` |
+| M9 | `draft=""` on UNAVAILABLE | killed: `test_an_unexpected_exception_shows_unavailable_without_a_traceback` |
+| X6 | `except ZeroDivisionError:` | killed: `test_a_failing_client_factory_exits_1_with_unavailable_and_serves_nothing` |
+| X7 | no `--debug` traceback | killed: same test |
+| C12 | no eviction in `reset` | killed: `test_reset_on_a_new_id_keeps_at_most_20_and_drops_the_least_recently_used` |
+| C14 | `get_or_create`'s guard → `if True:` | **survived** (finding 2) |
+| C14b | `reset`'s guard → `if True:` | **survived** (finding 2) |
+
+A sample of round 1's killed mutants near the changed lines was re-run, and
+all were killed again:
+
+| Id | Location | Mutation |
+| --- | --- | --- |
+| K1 | `:199` | 503 → 200 |
+| K2 | `:197` | the draft dropped |
+| K3 | `:193` | the 422 dropped |
+| K4 | `:98` | the history check → `True` |
+| K5 | `:101` | no `transcript.append` |
+| K6 | `:190` | the empty question does not redirect |
+
+## Not checked
+
+- **Model behaviour in a real multi-turn conversation** (Ollama
+  `qwen3:8b`): follow-ups, and the §33 note on a derived cap. This goes to
+  the live check (rule 3).
+- **A real browser and a real uvicorn bind:**
+  - the 303 flow;
+  - the cookie session;
+  - Host and Origin as a browser sends them;
+  - the reload-resubmit prompt (finding 1);
+  - refusal from another machine.
+- **A refusal shown live.** The guardrails allow everything, so it is proven
+  only with patched guardrails.
+- **`make_tracer` per turn in a long-running server** (memory and threads).
+- **Concurrency of `ConversationStore`** (C14 and C14b survive).
+- **Round 1's other killed mutants were not re-run.** Their code is unchanged
+  since `2466684`: the rework touches only `chat.py:195-202` in `src`.
+- **No mutants** in `tests/`, `scripts/intent-check-lib.mjs` or the docs.
+
+## Live check
+
+- **Owed:**
+  - **Rule 1:** `src/advisor/chat.py`, listed since Amendment 1.
+  - **Rule 3:** the Not-checked items above.
+- **Steps**, in `C:/Users/eric/src/product-advice-agent-wt/37-chat-ui`:
+  1. **Start.** With `ollama serve` running and `qwen3:8b` pulled, run
+     `uv run advisor-chat` and open `http://127.0.0.1:5300`.
+     - You should see: the terminal prints
+       `serving http://127.0.0.1:5300; Ctrl+C stops it`. The page shows the
+       title "Product advisor", no turns, a text box, "Send" and "New
+       conversation".
+  2. **Follow-ups.** Ask "Do you have headphones under 150 euros?", then
+     "anything cheaper than the second one?", then "which of those has the
+     longest battery?".
+     - You should see: each answer follows from the earlier turns and names
+       real catalogue products. No answer claims a price limit you never
+       gave.
+  3. **No invented cap.** Ask "cheap laptop", then "something cheaper".
+     - You should see: no invented price limit (for example "under 500
+       euros").
+  4. **Escaping.** Type `<b>x</b>` and send.
+     - You should see: it shows literally as `<b>x</b>`, not bold.
+  5. **Window note.** Send at least 8 questions in one conversation.
+     - You should see: "The advisor no longer sees your first 2 messages."
+       All 8 turns stay visible.
+  6. **New conversation.** Click "New conversation", then ask "and
+     cheaper?".
+     - You should see: an empty page after the click. "and cheaper?" gets a
+       clarifying answer, not a continuation.
+  7. **Tracing.** With the three `LANGFUSE_*` variables set and the local
+     stack up, restart `advisor-chat` and take three turns. Then send about
+     ten more while watching the Python process in Task Manager.
+     - You should see: each turn is its own trace, tagged `chat`, `turn:1`,
+       `turn:2`, `turn:3` and one shared `conversation:<hex>`. The trace input
+       is the current question only. Memory and thread count do not keep
+       climbing.
+  8. **Model down.** Stop Ollama and send a question.
+     - You should see: the "cannot reach Ollama" message, with your question
+       still in the box. Start Ollama and send again: it answers with no
+       restart.
+  9. **Not reachable from elsewhere.** From another machine, open
+     `http://<this machine's LAN IP>:5300`.
+     - You should see: no connection.
+  10. **CLI unchanged.** Ctrl+C the server, then run
+      `uv run advisor "headphones under 150 euros"`.
+      - You should see: the server exits cleanly, and the CLI prints one
+        answer as before (B15).
+  - **The refusal path cannot be shown live:** the guardrails allow
+    everything.
+
+## Eval run
+
+- **Full run:** `evals/runs/20261207T155915Z-ollama.json` (ollama,
+  qwen3:8b), made by the coordinator in the worktree at `ab06751`.
+  `advisor-analysis hashes` exits 0 (cases, prompt and catalogue match).
+- **`compare` against `evals/baseline.json`** (the §33 run, 44/50): 38/50.
+  - Fixed (1): `norvik-fold-cheap-student`.
+  - Regressed (7):
+    - `out-of-stock-quiet-pro`;
+    - `monitor-small-desk-400`, ERROR;
+    - `smartwatch-gps-apps-minimalist`, ERROR;
+    - `smartwatch-eink-barometer-200`, ERROR;
+    - `norvik-canvas-school` (accepted in round 1);
+    - `heartrate-training-zones`;
+    - `camera-wet-weather-300`.
+  - The three ERRORs are Ollama `ReadTimeout`s, made while mutation suites
+    ran on the same machine.
+- **Re-runs:** the six cases other than `norvik-canvas-school`, three times
+  each with `--only` (`20261207T163612Z`, `…163902Z`, `…164219Z`):
+  - `monitor-small-desk-400`, `smartwatch-gps-apps-minimalist` and
+    `smartwatch-eink-barometer-200`: PASS in 3 of 3. Noise.
+  - `out-of-stock-quiet-pro`: failed 1 of 3. It failed in 28 of 36 earlier
+    runs in `evals/runs/`.
+  - `heartrate-training-zones`: failed 2 of 3. It failed in 23 of 27
+    earlier runs.
+  - `camera-wet-weather-300`: failed 1 of 3. It passed in 24 of 27 earlier
+    runs.
+- **Reading.** With no history (every eval case), `run_agent` builds the same
+  messages as `main` and `customer_text((), q) == q`. Single-turn behaviour is
+  therefore the same as `main`'s, and `agent.py` is unchanged since round 1,
+  where these three cases passed. The flips are model variation.
+- **Accepted by the owner:** "accept regressions", covering
+  `out-of-stock-quiet-pro`, `heartrate-training-zones` and
+  `camera-wet-weather-300`. `norvik-canvas-school` was accepted in round 1.
+
+## Verified myself vs. taken on trust
+
+- **Coordinator, re-run**, in the worktree at `ab06751`:
+  - `npm run verify`: exit 0, 1135 passed.
+  - `npm run check:intent`: FAIL, with only the live-check error (above).
+- **Coordinator, re-run:** the mutants H6, M9, X6, X7, C12, C14 and C14b,
+  each applied in the worktree with a copy backup and the full suite run with
+  `-x`.
+  - H6, M9, X6, X7 and C12 were killed by the same tests the reviewer names.
+  - C14 and C14b survived.
+  - Each was restored by copy, and `git status --short` was clean afterwards.
+- **Coordinator, re-run:** read `run_agent`'s history handling and
+  `customer_text` (`src/advisor/conversation.py:28-34`), which confirms the
+  single-turn reading above.
+- **Coordinator, re-run:** the eval run, `hashes` (exit 0), `compare`, and
+  the three `--only` re-runs. The report was copied to the main checkout's
+  `evals/runs/`.
+- **Reviewer:**
+  - orientation;
+  - `owes-run` (owed: `agent.py`);
+  - `sdlc:scan --sample-due auto --exclude 37` (sampled: no);
+  - the unchanged paths (`cli.py`, `tracer.py`, `tracing.py`, `guardrails.py`,
+    `models/`, `prompts/`, `evals/`, `infra/`);
+  - the full rework diff;
+  - the 25 mutants.
+- **Taken on trust:**
+  - round 1's killed mutants that were not re-run;
+  - FastHTML escaping of the error line (proven for turns; the refusal is a
+    fixed constant);
+  - §33's semantics as merged on `main`.
+
+# Round 1 (history)
+
+# §37 review — A very simple chat UI with multi-turn conversation
+
 verdict: rework
 tier: reviewed
 reviewed-commit: 2466684

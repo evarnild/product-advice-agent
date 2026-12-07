@@ -12,7 +12,7 @@ live_checked:
 merged:
 auto_authorized: 2026-12-07 by-agent    # owner: "accept regressions /auto 37"
 auto_round: 2
-auto_stopped: eval regressions
+auto_stopped: escalate, owner reads the diff
 follows_up:
 links:
   - intents/1-stack-and-skeleton    listed "a UI" as a later intent; the constraints (local data, autonomy)
