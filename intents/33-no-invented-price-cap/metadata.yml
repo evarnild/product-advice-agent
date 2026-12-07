@@ -2,14 +2,14 @@
 id: 33
 slug: no-invented-price-cap
 type: fix
-status: in-review
+status: done
 title: Do not invent a price cap the customer never gave
 review_tier: reviewed    # src/advisor/prompts/** is Reviewed by meaning
 intent_accepted: 2026-11-25 by-agent    # owner: "accept 31, 32, 33, 35"
 spec_accepted:
 plan_approved: 2026-11-25 by-agent    # auto: owner "/auto 33" (auto_authorized 2026-11-25)
 live_checked: 2026-11-25 by-agent    # owner: "33 live checked"
-merged:
+merged: 68c21b5    # 2026-12-07, merged by Claude on the owner's explicit request in chat
 auto_authorized: 2026-11-25 by-agent    # owner: "33 option 1" (Amendment 3, a fifth review round)
 auto_round: 3
 auto_stopped: 
