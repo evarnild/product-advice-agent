@@ -11,7 +11,7 @@ from advisor.agent import FALLBACK_ANSWER, search_tool
 from advisor.catalogue import Product
 from advisor.chat import MAX_QUESTION_CHARS, make_app, request_allowed, serve, take_turn
 from advisor.conversation import Conversation
-from advisor.guardrails import Verdict
+from advisor.guardrails import REFUSAL_TEXT, Verdict
 from advisor.models.base import (
     Message,
     ModelNotAvailableError,
@@ -65,7 +65,7 @@ class Answerer:
         return step
 
 
-def build(script, *, repeat_last=True, client=None, **kwargs):
+def build(script, *, client=None, **kwargs):
     client = client or Answerer(script)
     made = []
 
@@ -169,10 +169,11 @@ def test_the_fallback_answer_is_shown_and_kept():
 
 
 def test_a_blocked_input_gives_the_refusal_and_stays_out_of_the_history(monkeypatch):
-    _, web, client, _ = build([text("a1"), text("a3")], repeat_last=False)
+    _, web, client, _ = build([text("a1"), text("a3")])
     ask(web, "q1")
     monkeypatch.setattr(agent, "check_input", lambda q: Verdict(False, "off"))
-    ask(web, "q2")
+    r = ask(web, "q2")
+    assert REFUSAL_TEXT in r.text
     monkeypatch.undo()
     assert len(starts(client)) == 1
     ask(web, "q3")
@@ -180,10 +181,11 @@ def test_a_blocked_input_gives_the_refusal_and_stays_out_of_the_history(monkeypa
 
 
 def test_a_blocked_output_gives_the_refusal_and_stays_out_of_the_history(monkeypatch):
-    _, web, client, _ = build([text("a1"), text("bad"), text("a3")], repeat_last=False)
+    _, web, client, _ = build([text("a1"), text("bad"), text("a3")])
     ask(web, "q1")
     monkeypatch.setattr(agent, "check_output", lambda a: Verdict(False, "bad"))
-    ask(web, "q2")
+    r = ask(web, "q2")
+    assert REFUSAL_TEXT in r.text
     monkeypatch.undo()
     ask(web, "q3")
     assert [m.text for m in starts(client)[2].messages] == ["q1", "a1", "q3"]
@@ -192,8 +194,11 @@ def test_a_blocked_output_gives_the_refusal_and_stays_out_of_the_history(monkeyp
 def test_a_refusal_is_not_shown_as_a_turn_in_the_history_but_the_user_sees_it_once(monkeypatch):
     _, web, _, _ = build([text("a1")])
     monkeypatch.setattr(agent, "check_input", lambda q: Verdict(False, "off"))
-    ask(web, "q2")
-    assert "q2" not in page(web)
+    r = ask(web, "q2")
+    assert r.status_code == 200
+    assert r.text.count(REFUSAL_TEXT) == 1
+    assert "q2" not in r.text and "q2" not in page(web)
+    assert REFUSAL_TEXT not in page(web)
 
 
 def test_new_conversation_clears_the_page_and_the_next_request_has_no_history_and_a_new_tag():
@@ -294,9 +299,7 @@ def test_each_turn_makes_one_tracer_with_the_tags(monkeypatch):
 
 
 def test_a_failed_turn_still_takes_a_number():
-    _, web, _, made = build(
-        [ModelUnreachableError("cannot reach Ollama"), text("a")], repeat_last=True
-    )
+    _, web, _, made = build([ModelUnreachableError("cannot reach Ollama"), text("a")])
     ask(web, "q1")
     ask(web, "q2")
     assert made[0][0][-1] == "turn:1" and made[1][0][-1] == "turn:2"
@@ -319,6 +322,7 @@ def test_an_unexpected_exception_shows_unavailable_without_a_traceback():
     assert r.status_code == 503
     assert chat.UNAVAILABLE in r.text
     assert "secret detail" not in r.text and "Traceback" not in r.text
+    assert ">q</textarea>" in r.text
     _, web2, _, _ = build([ModelNotAvailableError("model gone")])
     assert "model gone" in ask(web2, "q").text
 
@@ -340,6 +344,8 @@ def test_an_unexpected_exception_shows_unavailable_without_a_traceback():
         ("127.0.0.1:5300", "null", "POST", False),
         ("127.0.0.1:5300", "http://127.0.0.1:5301", "POST", False),
         ("127.0.0.1:5300", "http://evil.example", "GET", True),
+        ("127.0.0.1:5300", "http://127.0.0.1:53001", "POST", False),
+        ("127.0.0.1:53001", None, "GET", False),
     ],
 )
 def test_request_allowed_table(host, origin, method, ok):

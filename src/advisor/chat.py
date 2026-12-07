@@ -192,11 +192,14 @@ def make_app(
             error = f"Please keep your question under {MAX_QUESTION_CHARS} characters."
             return HTMLResponse(_page(conversation, error=error, draft=text), status_code=422)
         try:
-            take_turn(conversation, text, client, tools, tracer_factory, base_tags)
+            answer = take_turn(conversation, text, client, tools, tracer_factory, base_tags)
         except (ModelUnreachableError, ModelNotAvailableError) as e:
             return HTMLResponse(_page(conversation, error=str(e), draft=text), status_code=503)
         except Exception:
             return HTMLResponse(_page(conversation, error=UNAVAILABLE, draft=text), status_code=503)
+        if answer == REFUSAL_TEXT:
+            # Not a turn: shown once, in the message line, and kept out of the history.
+            return HTMLResponse(_page(conversation, error=REFUSAL_TEXT))
         return RedirectResponse("/", status_code=303)
 
     @_route(app, "post", "/new")

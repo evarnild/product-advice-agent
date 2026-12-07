@@ -89,6 +89,23 @@ def test_it_serves_on_loopback_and_prints_the_address(capsys):
     assert run([], {}, serve=Serve(KeyboardInterrupt()))[0] == 0
 
 
+def test_a_failing_client_factory_exits_1_with_unavailable_and_serves_nothing(capsys):
+    def boom(provider, model, *, api_key=None, base_url=None):
+        raise RuntimeError("secret detail")
+
+    serve = Serve()
+    code, _, _ = run([], {}, factory=boom, serve=serve)
+    err = capsys.readouterr().err
+    assert code == 1
+    assert chat.UNAVAILABLE in err
+    assert "Traceback" not in err
+    assert serve.calls == []
+    code, _, _ = run(["--debug"], {}, factory=boom, serve=serve)
+    err = capsys.readouterr().err
+    assert code == 1 and "Traceback" in err and "secret detail" in err
+    assert serve.calls == []
+
+
 def test_the_ollama_provider_needs_no_key_and_gets_none():
     env = {"ANTHROPIC_API_KEY": "placeholder-key", "ADVISOR_OLLAMA_URL": "http://box:9"}
     _, factory, _ = run([], env)

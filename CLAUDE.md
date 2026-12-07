@@ -240,7 +240,7 @@ import it.
 and `advisor-chat`, one trace per turn tagged `chat`, `conversation:<id>`, `turn:<n>`.
 
 **I/O and wiring** (not core; the live check covers them): `cli.py` (entry
-point, exit codes), `config.py` (environment and `.env`), `tracing.py` (the
+point, exit codes), `chat.py` (the chat entry point, above), `config.py` (environment and `.env`), `tracing.py` (the
 Langfuse tracer, `SafeTracer`, `make_tracer`, and `LangfuseAnnotations` /
 `make_annotations`, the only code that calls Langfuse's queue, score-config,
 score and observation APIs; a tool observation carries the rows the tool returned; it re-exports `Tracer` and
@@ -291,11 +291,11 @@ never in a queue and never named `pass`. Committed data: `evals/judge/split.json
   and the CLI then skips the key check and passes no key.
 
 **Live checks (`REVIEW-POLICY.md` → "Live checks", rule 1)** are owed for
-changes to `src/advisor/cli.py`, `src/advisor/models/`,
+changes to `src/advisor/cli.py`, `src/advisor/chat.py`, `src/advisor/models/`,
 `src/advisor/tracing.py`, `src/advisor/prompts/` and `infra/`.
 
 **Reviewed tier by meaning**: `src/advisor/prompts/**`,
-`src/advisor/guardrails.py`, `src/advisor/cli.py`, `src/advisor/config.py`,
+`src/advisor/guardrails.py`, `src/advisor/cli.py`, `src/advisor/chat.py`, `src/advisor/config.py`,
 `.env.example` files, `src/advisor/tracing.py`.
 
 ## Conventions that already apply

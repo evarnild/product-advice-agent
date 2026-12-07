@@ -19,6 +19,15 @@ def _fill(n):
     return history
 
 
+def test_reset_on_a_new_id_keeps_at_most_20_and_drops_the_least_recently_used():
+    store = ConversationStore()
+    for i in range(20):
+        store.get_or_create(f"s{i}")
+    store.reset("new")
+    assert len(store._items) == 20
+    assert "s0" not in store._items and "new" in store._items and "s1" in store._items
+
+
 def test_history_keeps_the_last_six_turns():
     assert _fill(6) == tuple(_turns(6))
     history = _fill(7)
