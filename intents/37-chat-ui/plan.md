@@ -437,3 +437,28 @@ this line is the implementer's to edit. -->
 Commits: conversation.py + CORE_CODE entry; `history` on `run_agent` / `answer_question`; chat.py, `advisor-chat` and tests; docs (hashes in the final report). Shipped as planned; `cli.py`, `tracer.py`, `tracing.py`, `guardrails.py`, models, prompts, evals and infra are untouched. `npm run verify` green, 1131 Python tests passing (new: test_conversation, test_chat, test_chat_cli, additions to test_agent, test_guardrails, test_boundaries).
 
 Divergences: (1) handlers take `request: Request` and read `request.session`; FastHTML 0.14.14 only injects `session` for an unannotated parameter, which mypy strict forbids. (2) The page shows the note with the count of dropped turns ("your first N messages", as the plan's live check). (3) Tests use a small `Answerer` model double (one search, then the queued answer) because the agent nudges a text-only first reply, which would double the requests per turn. (4) `main` also catches a failing `client_factory` and exits 1 with `UNAVAILABLE`. (5) §33 is merged, so `amounts.py` and `_execute(..., question)` were used as found. The eval run (Validation) is owed and not done here; no mutation runs were made.
+
+## Amendment 1 (approved by the owner, 2026-12-07)
+
+In force from the owner's word of 2026-12-07 ("a /auto 37": option (a) of
+review round 1's finding 5). `plan_approved` is untouched.
+
+**Why.** `src/advisor/chat.py` is a second entry point that sends model text
+to a customer with no human in between, like `src/advisor/cli.py`. Neither the
+live-check path list nor the Reviewed-by-meaning paths name it. A later change
+to `chat.py` alone would then be Attested and owe no live check.
+
+**Change (subtask 7, docs only, no code):**
+
+- `REVIEW-POLICY.md`, the Reviewed row's "by meaning" list: next to
+  `src/advisor/cli.py`, add `src/advisor/chat.py` ("anything that sends text to
+  a user or an external system without a human in between").
+- `REVIEW-POLICY.md` → "Live checks", rule 1: add `src/advisor/chat.py` (the
+  chat entry point) to the runtime paths.
+- `CLAUDE.md`: the same two additions in "Live checks (`REVIEW-POLICY.md` →
+  "Live checks", rule 1)" and "Reviewed tier by meaning". Also add `chat.py`
+  to the "I/O and wiring" paragraph if it is not already described there.
+- `AGENTS.md`, if it carries the same lists: keep it in step.
+
+No test pins these lists (the kit's `CORE_CODE` test is about core code, not
+these paths), so the review checks them by reading.
