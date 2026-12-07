@@ -438,6 +438,22 @@ Commits: conversation.py + CORE_CODE entry; `history` on `run_agent` / `answer_q
 
 Divergences: (1) handlers take `request: Request` and read `request.session`; FastHTML 0.14.14 only injects `session` for an unannotated parameter, which mypy strict forbids. (2) The page shows the note with the count of dropped turns ("your first N messages", as the plan's live check). (3) Tests use a small `Answerer` model double (one search, then the queued answer) because the agent nudges a text-only first reply, which would double the requests per turn. (4) `main` also catches a failing `client_factory` and exits 1 with `UNAVAILABLE`. (5) §33 is merged, so `amounts.py` and `_execute(..., question)` were used as found. The eval run (Validation) is owed and not done here; no mutation runs were made.
 
+### 2026-12-07 - rework round 1
+
+Commits: c9bd448 (all findings and subtask 7). 1135 pytest (4 new tests, 1131 before).
+
+- Finding 1: `/ask` shows `REFUSAL_TEXT` by re-rendering the page with it as
+  the message line, status 200 (a handled request, not a failure: A5's 422
+  and 503 are for errors), no draft kept, nothing added to history or
+  transcript. The three AC5 tests assert it on the page.
+- Findings 2, 3, 4, 6, 7: tests only (table rows, draft assertion,
+  `test_a_failing_client_factory_exits_1_with_unavailable_and_serves_nothing`,
+  the `reset` eviction test, `repeat_last` removed from `build`).
+- Subtask 7 (Amendment 1): `chat.py` added to REVIEW-POLICY.md (Reviewed by
+  meaning, live-check rule 1) and CLAUDE.md (both lists, I/O and wiring).
+  AGENTS.md carries none of these lists: unchanged.
+- Mutants re-run: H6, M9, X6, X7, C12 all killed. Findings 8 and 9: no change.
+
 ## Amendment 1 (approved by the owner, 2026-12-07)
 
 In force from the owner's word of 2026-12-07 ("a /auto 37": option (a) of
