@@ -391,6 +391,14 @@ product, the tool still appends it after the other rows, outside `limit`, with
 `filters_failed` naming the filters it fails (§30), so it is not reported as missing and not
 offered as a fit. The consistency check ranks the same way.
 
+The agent keeps a `max_price` or `min_price` only when its value is a number the
+customer's question writes in digits (within 1; `min_price` 0 always passes;
+`advisor.amounts`). "Cheap" or "affordable" never sets a cap, and an amount in
+words ("two hundred") is not read, so that filter is dropped too. A dropped
+filter is not applied: the tool result then reads `{"ignored_filters": ...,
+"note": ..., "results": [...]}` so the model is told, and the trace and an eval
+report's `searches` carry the arguments that ran plus `not_applied` (§33).
+
 The catalogue has 500 products (63 in laptop, phone, headphones and monitor,
 62 in the other four). P-001 to P-032 are hand-written; the rest come from a
 seeded generator, `src/advisor/catalogue_build.py` (pure, not used at run

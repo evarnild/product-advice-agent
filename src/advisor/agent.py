@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from advisor.amounts import unstated_price_filters
 from advisor.catalogue import (
     CATEGORIES,
     Product,
@@ -168,28 +169,47 @@ def search_tool(catalogue: Sequence[Product]) -> Tool:
             "keyword, the rows for the other filters are returned with keywords_matched 0. A row "
             "with filters_failed is a product the customer named that fails the filters listed "
             "there (category, min_price, max_price, in_stock_only); say what it is and which "
-            "filters it fails, and do not offer it as a fit for them."
+            "filters it fails, and do not offer it as a fit for them. "
+            "A price filter the customer's question does not contain as a number is ignored."
         ),
         parameters=_SEARCH_SCHEMA,
     )
     return Tool(spec, run)
 
 
-def _execute(call: ToolCall, tools: dict[str, Tool], tracer: Tracer) -> ToolResult:
+IGNORED_NOTE = (
+    "These price filters were not applied: the customer's question does not contain "
+    "that amount. The results are not limited by price. Do not tell the customer "
+    "there is a price limit."
+)
+
+
+def _execute(call: ToolCall, tools: dict[str, Tool], tracer: Tracer, question: str) -> ToolResult:
     tool = tools.get(call.name)
     if tool is None:
         tracer.tool(call.name, call.arguments, [], True)
         return ToolResult(call.id, f"error: unknown tool '{call.name}'", True)
+    arguments = call.arguments
+    ignored: dict[str, float] = {}
+    if call.name == "search_products":
+        # §33: a price limit the customer never wrote is dropped, and the model is told.
+        ignored = unstated_price_filters(question, arguments)
+        if ignored:
+            arguments = {k: v for k, v in arguments.items() if k not in ignored}
     try:
-        results = tool.run(call.arguments)
+        results = tool.run(arguments)
     except ToolError as e:
         tracer.tool(call.name, call.arguments, [], True)
         return ToolResult(call.id, f"error: {e}", True)
     except Exception as e:  # a tool bug must not end the run; the model gets told
         tracer.tool(call.name, call.arguments, [], True)
         return ToolResult(call.id, f"error: tool failed ({type(e).__name__})", True)
-    tracer.tool(call.name, call.arguments, results, False)
-    return ToolResult(call.id, json.dumps(results), False)
+    if not ignored:
+        tracer.tool(call.name, arguments, results, False)
+        return ToolResult(call.id, json.dumps(results), False)
+    tracer.tool(call.name, {**arguments, "not_applied": ignored}, results, False)
+    wrapped = {"ignored_filters": ignored, "note": IGNORED_NOTE, "results": results}
+    return ToolResult(call.id, json.dumps(wrapped), False)
 
 
 def run_agent(
@@ -220,7 +240,7 @@ def run_agent(
             continue
         messages.append(Message("assistant", reply.text or "", reply.tool_calls))
         searched = searched or any(c.name == "search_products" for c in reply.tool_calls)
-        results = tuple(_execute(c, by_name, tracer) for c in reply.tool_calls)
+        results = tuple(_execute(c, by_name, tracer, question) for c in reply.tool_calls)
         messages.append(Message("user", tool_results=results))
     return AgentResult(FALLBACK_ANSWER, MAX_TURNS, True)
 
