@@ -12,7 +12,7 @@ live_checked:
 merged:
 auto_authorized: 2026-12-09 by-agent    # owner: "/auto 38"
 auto_round: 1
-auto_stopped:
+auto_stopped: live check owed
 follows_up:
 links:
   - intents/21-clickhouse-low-memory    set the 1 GiB cap this removes
