@@ -1,0 +1,20 @@
+# generated-by: product-advice-agent/intent@0.3.0
+id: 38
+slug: clickhouse-memory-cap
+type: adjustment
+status: accepted
+title: Let ClickHouse size its own memory cap from the container limit
+review_tier:
+intent_accepted: 2026-12-09 by-agent    # owner: "accept 38 intent"
+spec_accepted:
+plan_approved:
+live_checked:
+merged:
+auto_authorized:
+auto_round:
+auto_stopped:
+follows_up:
+links:
+  - intents/21-clickhouse-low-memory    set the 1 GiB cap this removes
+  - intents/23-langfuse-web-worker-memory    the web/worker caps, unchanged
+blocked_by:
