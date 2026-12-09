@@ -117,14 +117,14 @@ def test_clickhouse_is_capped_and_mounts_the_low_memory_config() -> None:
     assert mount in block
 
 
-def test_low_memory_config_trims_logs_and_caps_memory() -> None:
+def test_low_memory_config_trims_logs_and_leaves_the_memory_cap_to_clickhouse() -> None:
     root = ET.parse(LOW_MEMORY).getroot()
     for table in LOG_TABLES:
         node = root.find(table)
         assert node is not None and node.get("remove") == "1", table
     assert root.find("query_log") is None
-    memory = root.find("max_server_memory_usage")
-    assert memory is not None and memory.text == "1073741824"
+    # No fixed cap: ClickHouse sizes it from the container limit (38).
+    assert root.find("max_server_memory_usage") is None
     assert root.find("background_pool_size") is None  # owner's decision (21 F1)
 
 

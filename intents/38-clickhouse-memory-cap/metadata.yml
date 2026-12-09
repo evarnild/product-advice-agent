@@ -2,7 +2,7 @@
 id: 38
 slug: clickhouse-memory-cap
 type: adjustment
-status: accepted
+status: in-review
 title: Let ClickHouse size its own memory cap from the container limit
 review_tier:
 intent_accepted: 2026-12-09 by-agent    # owner: "accept 38 intent"

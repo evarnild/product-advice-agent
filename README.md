@@ -112,8 +112,9 @@ traces. The compose file needs `infra/langfuse/.env` to exist; to only
 check that it parses, run `docker compose --env-file infra/langfuse/.env.example
 -f infra/langfuse/docker-compose.yml config -q`.
 
-**Memory.** ClickHouse is capped at 1 GB of server memory (1500m for the
-container) by `infra/langfuse/clickhouse/low-memory.xml`, which also turns off
+**Memory.** ClickHouse is capped by the container's 1500m limit, and sizes
+its own server memory at 90% of that (about 1.3 GB, its default ratio). The
+config `infra/langfuse/clickhouse/low-memory.xml` also turns off
 its own diagnostic log tables (`query_log` stays). On an existing install, free
 the old tables once with `docker compose -f infra/langfuse/docker-compose.yml
 exec clickhouse sh -c 'clickhouse-client --user clickhouse --password
