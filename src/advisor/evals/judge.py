@@ -51,7 +51,15 @@ def conversation(question: str, tools: Sequence[Mapping[str, Any]] | None, answe
     The judge never reads the catalogue: this is all the model saw, so a
     verdict survives a catalogue change (§13).
     """
-    lines = [f"Customer question: {question}", "", "Searches the assistant ran:"]
+    return f"Customer question: {question}\n\n{side_text(tools, answer)}"
+
+
+def side_text(tools: Sequence[Mapping[str, Any]] | None, answer: str) -> str:
+    """The searches and rows, then the answer: what `conversation` shows after the question.
+
+    The pairwise judge (§39) shows this once per answer.
+    """
+    lines = ["Searches the assistant ran:"]
     if not tools:
         lines.append("(none: the assistant ran no search)")
     for number, call in enumerate(tools or (), start=1):
