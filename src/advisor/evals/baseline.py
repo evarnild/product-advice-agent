@@ -158,6 +158,26 @@ def _form_name(form: str) -> str:
     return "raw bytes, before §29" if form == "raw" else form
 
 
+def source_warnings(
+    old: Mapping[str, Any], new: Mapping[str, Any], old_name: str, new_name: str
+) -> list[str]:
+    """One warning per differing source field, in `compare`'s words (§17, §39 B21)."""
+    warnings = []
+    form_a, form_b = _form(old), _form(new)
+    for key in SOURCE_FIELDS:
+        a, b = old.get(key), new.get(key)
+        if a != b:
+            text = f"{key} differs: {old_name} {a or '(none)'}, {new_name} {b or '(none)'}"
+            if key in HASH_FIELDS and form_a != form_b:
+                text += (
+                    f"; hashed differently ({old_name}: {_form_name(form_a)}, "
+                    f"{new_name}: {_form_name(form_b)}), so this does not show whether the "
+                    "content changed"
+                )
+            warnings.append(text)
+    return warnings
+
+
 def compare(report: Mapping[str, Any], baseline: Mapping[str, Any]) -> Comparison:
     """The report against the baseline; it decides nothing (the owner does)."""
     new = {c["id"]: c["status"] for c in report["cases"]}
@@ -168,19 +188,7 @@ def compare(report: Mapping[str, Any], baseline: Mapping[str, Any]) -> Compariso
     fixed = [
         (i, old[i], s) for i, s in new.items() if i in old and old[i] != "PASS" and s == "PASS"
     ]
-    warnings = []
-    form_a, form_b = _form(baseline), _form(report)
-    for key in SOURCE_FIELDS:
-        a, b = baseline.get(key), report.get(key)
-        if a != b:
-            text = f"{key} differs: baseline {a or '(none)'}, report {b or '(none)'}"
-            if key in HASH_FIELDS and form_a != form_b:
-                text += (
-                    f"; hashed differently (baseline: {_form_name(form_a)}, "
-                    f"report: {_form_name(form_b)}), so this does not show whether the "
-                    "content changed"
-                )
-            warnings.append(text)
+    warnings = source_warnings(baseline, report, "baseline", "report")
     return Comparison(
         baseline_source=str(baseline.get("source", "(unnamed)")),
         new_passed=sum(1 for s in new.values() if s == "PASS"),
