@@ -7,7 +7,7 @@ title: Pairwise judging and paired statistics for two eval runs
 review_tier:
 intent_accepted: 2026-12-13 by-agent    # owner: "accept 39 /auto 39"
 spec_accepted: 2026-12-13 by-agent    # owner: "accept 39 as it stands"
-plan_approved:
+plan_approved: 2026-12-13 by-agent    # auto: owner "accept 39 /auto 39" (auto_authorized 2026-12-13)
 live_checked:
 merged:
 auto_authorized: 2026-12-13 by-agent    # owner: "accept 39 /auto 39"
