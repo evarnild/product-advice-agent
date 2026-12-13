@@ -27,7 +27,7 @@ from typing import Any, TextIO
 
 from advisor.catalogue import CatalogueError, load_catalogue
 from advisor.config import ConfigError, load_env, load_settings
-from advisor.evals import judging, paired_command
+from advisor.evals import judging, paired_command, pairwise_judging
 from advisor.evals import run as eval_run
 from advisor.evals import taxonomy as tax
 from advisor.evals.annotate import (
@@ -167,6 +167,17 @@ def _parser() -> argparse.ArgumentParser:
     jv = sub.add_parser("judge-validate", help="measure the judge against the owner's labels")
     _judge_options(jv)
     jv.add_argument("--out", type=Path, default=judging.DEFAULT_VALIDATION)
+
+    jp = sub.add_parser(
+        "judge-pair", help="judge which of two runs' answers is better, per case, both orders (§39)"
+    )
+    jp.add_argument("a_report", nargs="?", type=Path, metavar="a", help="report A")
+    jp.add_argument("b_report", nargs="?", type=Path, metavar="b", help="report B")
+    jp.add_argument("--a", type=Path, nargs="+", default=None, help="reports of side A")
+    jp.add_argument("--b", type=Path, nargs="+", default=None, help="reports of side B")
+    jp.add_argument("--only", default="", help="comma-separated case ids to judge")
+    jp.add_argument("--model", default=None, help="Anthropic model (default claude-haiku-5-5)")
+    jp.add_argument("--pairwise-dir", type=Path, default=paired_command.DEFAULT_PAIRWISE_DIR)
 
     pa = sub.add_parser(
         "paired", help="paired statistics for two sides of eval runs; no model (§39)"
@@ -361,6 +372,25 @@ def main(
             model=args.model,
             env=env,
             client_factory=client_factory,
+            say=say,
+            err=err,
+        )
+
+    if args.command == "judge-pair":
+        a_side = [args.a_report] if args.a_report else (args.a or [])
+        b_side = [args.b_report] if args.b_report else (args.b or [])
+        positional = args.a_report is not None or args.b_report is not None
+        if (positional and (args.a or args.b)) or not a_side or not b_side:
+            return fail("name two reports (<a> <b>) or --a R.. --b R.., not both or neither", 2)
+        return pairwise_judging.run_judge_pair(
+            a=a_side,
+            b=b_side,
+            only=[i.strip() for i in args.only.split(",") if i.strip()] or None,
+            pairwise_dir=args.pairwise_dir,
+            model=args.model,
+            env=env,
+            client_factory=client_factory,
+            now=now,
             say=say,
             err=err,
         )

@@ -7,7 +7,7 @@ from pathlib import Path
 from advisor.evals.analysis import main
 
 
-def report(statuses, questions=None, **extra):
+def report(statuses, questions=None, answers=None, **extra):
     """A run report; `statuses` maps case id -> PASS/FAIL/ERROR."""
     r = {
         "provider": "ollama",
@@ -20,7 +20,7 @@ def report(statuses, questions=None, **extra):
             {
                 "id": i,
                 "question": (questions or {}).get(i, f"question {i}"),
-                "answer": f"answer {i}",
+                "answer": (answers or {}).get(i, f"answer {i}"),
                 "status": s,
                 "tools": [],
             }
