@@ -56,6 +56,7 @@ from advisor.evals.counts import counts_markdown
 from advisor.evals.coverage import sample_cells
 from advisor.evals.generate import case_lines, dumps_cases, generate, summary
 from advisor.evals.labels import LabelFileError, parse_labels
+from advisor.evals.pairwise import PairLabelError
 from advisor.evals.report import STATUSES, ReportError, parse_report
 from advisor.models import KNOWN_PROVIDERS, make_client
 from advisor.models.base import (
@@ -111,6 +112,16 @@ def _parser() -> argparse.ArgumentParser:
     v.add_argument("report", type=Path)
     v.add_argument("--port", type=int, default=DEFAULT_PORT)
     v.add_argument("--labels", type=Path, default=None, help="default evals/labels/<report>.jsonl")
+
+    vp = sub.add_parser(
+        "view-pairs", help="choose the better of two runs' answers per case in a local page (§39)"
+    )
+    vp.add_argument("a", type=Path)
+    vp.add_argument("b", type=Path)
+    vp.add_argument("--port", type=int, default=DEFAULT_PORT)
+    vp.add_argument(
+        "--labels", type=Path, default=None, help="default evals/pairwise/labels/<a>__<b>.jsonl"
+    )
 
     t = sub.add_parser("taxonomy", help="draft failure modes from the critiques of the fails")
     t.add_argument("labels", type=Path)
@@ -319,6 +330,23 @@ def main(
             return fail(f"Cannot use {args.report} or {labels}: {e}", 2)
         say(f"serving http://{LOCAL_HOST}:{args.port} (labels: {labels}); Ctrl+C stops it")
         (serve or run_server)(app, LOCAL_HOST, args.port)
+        return 0
+
+    if args.command == "view-pairs":
+        pair_labels = args.labels or (
+            paired_command.DEFAULT_PAIRWISE_DIR / "labels" / f"{args.a.stem}__{args.b.stem}.jsonl"
+        )
+        from advisor.evals.view import make_pairs_app
+        from advisor.evals.view import serve as run_pair_server
+
+        try:
+            pairs_app = make_pairs_app(args.a, args.b, pair_labels, now)
+        except OSError as e:
+            return fail(f"Cannot read {e.filename or args.a}: {e.strerror or e}", 2)
+        except (UnicodeDecodeError, ReportError, PairLabelError) as e:
+            return fail(f"Cannot use {args.a}, {args.b} or {pair_labels}: {e}", 2)
+        say(f"serving http://{LOCAL_HOST}:{args.port} (choices: {pair_labels}); Ctrl+C stops it")
+        (serve or run_pair_server)(pairs_app, LOCAL_HOST, args.port)
         return 0
 
     if args.command == "taxonomy":

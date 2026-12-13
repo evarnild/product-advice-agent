@@ -14,6 +14,7 @@ import json
 import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Literal
 
@@ -221,3 +222,95 @@ def identical_outcome() -> Outcome:
     """B8: equal answers are a tie with no model call."""
     reason = "identical answers"
     return Outcome("tie", True, (OrderResult("a", "tie", reason), OrderResult("b", "tie", reason)))
+
+
+# --- The owner's choice (B11) ------------------------------------------------
+
+CHOICES = ("a", "b", "tie")
+
+
+class PairLabelError(ValueError):
+    """The pair-labels file is invalid; the message names the line."""
+
+
+@dataclass(frozen=True)
+class PairLabel:
+    case_id: str
+    choice: Better
+    note: str
+    labelled_at: str
+    question: str
+    answer_a: str
+    answer_b: str
+
+
+def display_order(case_id: str, a: str, b: str) -> bool:
+    """B11: True when A is shown as "1". A stable hash of the case id and the two stems."""
+    digest = hashlib.sha256(f"{case_id}\x00{a}\x00{b}".encode()).digest()
+    return digest[0] % 2 == 0
+
+
+def choice_from_shown(shown: str, a_first: bool) -> Better | None:
+    """Map what the owner picked ("1", "2" or "tie") back to a side; None when invalid."""
+    if shown == "tie":
+        return "tie"
+    if shown not in ("1", "2"):
+        return None
+    first: Side = "a" if a_first else "b"
+    second: Side = "b" if a_first else "a"
+    return first if shown == "1" else second
+
+
+def pair_label_line(
+    case_id: str,
+    choice: str,
+    note: str,
+    labelled_at: datetime,
+    question: str,
+    answer_a: str,
+    answer_b: str,
+) -> str:
+    """One JSON line (with its newline) for a choice; raises ValueError for a bad choice."""
+    if choice not in CHOICES:
+        raise ValueError(f"the choice must be one of {', '.join(CHOICES)}")
+    record = {
+        "case_id": case_id,
+        "choice": choice,
+        "note": note.strip(),
+        "labelled_at": labelled_at.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "question": question,
+        "answer_a": answer_a,
+        "answer_b": answer_b,
+    }
+    return json.dumps(record, ensure_ascii=False) + "\n"
+
+
+def parse_pair_labels(text: str) -> dict[str, PairLabel]:
+    """The current choice per case id: the last line for an id wins."""
+    current: dict[str, PairLabel] = {}
+    for number, line in enumerate(text.splitlines(), start=1):
+        if not line.strip():
+            continue
+        try:
+            raw = json.loads(line)
+        except json.JSONDecodeError as e:
+            raise PairLabelError(f"line {number}: not valid JSON ({e.msg})") from e
+        if not isinstance(raw, dict):
+            raise PairLabelError(f"line {number}: expected a JSON object")
+        for key in ("case_id", "choice", "note", "labelled_at", "question", "answer_a", "answer_b"):
+            if not isinstance(raw.get(key), str):
+                raise PairLabelError(f"line {number}: field '{key}' must be a string")
+        if raw["choice"] not in CHOICES:
+            raise PairLabelError(
+                f"line {number}: field 'choice' must be one of {', '.join(CHOICES)}"
+            )
+        current[raw["case_id"]] = PairLabel(
+            raw["case_id"],
+            raw["choice"],
+            raw["note"],
+            raw["labelled_at"],
+            raw["question"],
+            raw["answer_a"],
+            raw["answer_b"],
+        )
+    return current

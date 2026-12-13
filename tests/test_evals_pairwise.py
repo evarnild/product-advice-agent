@@ -1,5 +1,6 @@
 import itertools
 import json
+from datetime import UTC, datetime
 
 import pytest
 
@@ -251,3 +252,64 @@ def test_identical_answers_after_strip_are_a_tie_without_a_call():
     assert got.reason == "identical answers"
     assert [o.better for o in got.orders] == ["tie", "tie"]
     assert [o.first for o in got.orders] == ["a", "b"]
+
+
+# --- B11: the owner's choice -------------------------------------------------
+
+WHEN = datetime(2026, 12, 13, 9, 0, 0, tzinfo=UTC)
+
+
+def test_the_label_line_round_trips_and_the_last_line_wins():
+    first = pw.pair_label_line("x", "a", " why ", WHEN, "q?", "ans a", "ans b")
+    second = pw.pair_label_line("x", "tie", "", WHEN, "q?", "ans a", "ans b")
+    other = pw.pair_label_line("y", "b", "n", WHEN, "q2", "A2", "B2")
+    assert first.endswith("\n") and first.count("\n") == 1
+    assert json.loads(first) == {
+        "case_id": "x",
+        "choice": "a",
+        "note": "why",
+        "labelled_at": "2026-12-13T09:00:00Z",
+        "question": "q?",
+        "answer_a": "ans a",
+        "answer_b": "ans b",
+    }
+    labels = pw.parse_pair_labels(first + other + second)
+    assert labels["x"].choice == "tie" and labels["x"].note == ""
+    assert labels["y"] == pw.PairLabel("y", "b", "n", "2026-12-13T09:00:00Z", "q2", "A2", "B2")
+    assert list(labels) == ["x", "y"]
+
+
+def test_a_bad_choice_is_refused_when_writing_and_when_reading():
+    with pytest.raises(ValueError):
+        pw.pair_label_line("x", "1", "", WHEN, "q", "a", "b")
+    good = json.loads(pw.pair_label_line("x", "a", "", WHEN, "q", "a", "b"))
+    for bad in (
+        {**good, "choice": "1"},
+        {**good, "note": 5},
+        {k: v for k, v in good.items() if k != "question"},
+    ):
+        with pytest.raises(pw.PairLabelError, match="line 1"):
+            pw.parse_pair_labels(json.dumps(bad))
+    with pytest.raises(pw.PairLabelError, match="line 2"):
+        pw.parse_pair_labels(pw.pair_label_line("x", "a", "", WHEN, "q", "a", "b") + "{nope")
+
+
+def test_display_order_is_stable_and_uses_both_stems():
+    one = pw.display_order("case", "ra", "rb")
+    assert all(pw.display_order("case", "ra", "rb") == one for _ in range(5))
+    shown = {pw.display_order(f"case-{i}", "ra", "rb") for i in range(40)}
+    assert shown == {True, False}  # both orders occur
+    assert any(
+        pw.display_order("case", f"r{i}", "rb") != one for i in range(40)
+    )  # the stems matter
+
+
+def test_choice_is_mapped_back_from_what_was_shown():
+    assert pw.choice_from_shown("1", True) == "a"
+    assert pw.choice_from_shown("2", True) == "b"
+    assert pw.choice_from_shown("1", False) == "b"
+    assert pw.choice_from_shown("2", False) == "a"
+    assert pw.choice_from_shown("tie", True) == pw.choice_from_shown("tie", False) == "tie"
+    assert pw.choice_from_shown("3", True) is None
+    assert pw.choice_from_shown("", True) is None
+    assert pw.choice_from_shown("a", True) is None
