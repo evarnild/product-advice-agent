@@ -11,7 +11,7 @@ plan_approved: 2026-12-13 by-agent    # auto: owner "accept 39 /auto 39" (auto_a
 live_checked:
 merged:
 auto_authorized: 2026-12-13 by-agent    # owner: "accept 39 /auto 39"
-auto_round: 1
+auto_round: 2
 auto_stopped:
 follows_up:
 links:
