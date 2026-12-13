@@ -777,3 +777,127 @@ def test_report_hashes_ignore_line_endings(tmp_path, monkeypatch):
     ):
         assert lf[key] == crlf[key] == hashlib.sha256(data).hexdigest()
     assert lf["hash_form"] == crlf["hash_form"] == "lf"
+
+
+# --- §39 --repeat ---------------------------------------------------------------
+
+ONE_RUN = HP_OK + LAP_OK + OFF_OK
+
+
+def _reports(tmp_path):
+    return {
+        p.name: json.loads(p.read_text(encoding="utf-8")) for p in (tmp_path / "runs").iterdir()
+    }
+
+
+def test_repeat_3_writes_three_reports_with_group_index_and_own_started(tmp_path):
+    tf = TracerFactory()
+    code, out, err, factory = run(
+        tmp_path, ONE_RUN * 3, "--repeat", "3", now=ticking_clock(1.5), tracer_factory=tf
+    )
+    assert code == 0, out + err
+    assert factory.calls == [("ollama", "test-model", None, "http://localhost:11434")]  # one client
+    reports = _reports(tmp_path)
+    group = "20261111T093005Z"
+    assert sorted(reports) == [f"{group}-ollama-r{k}.json" for k in (1, 2, 3)]
+    starts = []
+    for k in (1, 2, 3):
+        r = reports[f"{group}-ollama-r{k}.json"]
+        assert r["repeat"] == {"group": group, "index": k, "of": 3}
+        assert [c["id"] for c in r["cases"]] == ["hp", "lap", "off"]
+        starts.append(r["started"])
+    assert len(set(starts)) == 3
+    # each repeat's traces carry its own run stamp and the repeat tag
+    stamps = [datetime.fromisoformat(s).astimezone(UTC).strftime("%Y%m%dT%H%M%SZ") for s in starts]
+    assert stamps[0] == group
+    by_repeat = {}
+    for _, tags in tf.calls:
+        (k,) = [t for t in tags if t.startswith("repeat:")]
+        by_repeat.setdefault(k, set()).add(next(t for t in tags if t.startswith("run:")))
+    assert by_repeat == {f"repeat:{k}": {f"run:{stamps[k - 1]}"} for k in (1, 2, 3)}
+    assert len(tf.calls) == 9
+    lines = out.splitlines()
+    assert lines.count("3/3 passed (ollama, test-model)") == 3
+    assert sum(1 for line in lines if line.startswith("report: ")) == 3
+    assert lines[-1] == "9/9 passed over 3 repeats"
+
+
+def test_repeat_1_is_the_run_of_today(tmp_path):
+    plain = tmp_path / "plain"
+    plain.mkdir()
+    one = tmp_path / "one"
+    one.mkdir()
+    tf = TracerFactory()
+    code, out, _, _ = run(plain, ONE_RUN, now=ticking_clock(1.5))
+    code1, out1, _, _ = run(
+        one, ONE_RUN, "--repeat", "1", now=ticking_clock(1.5), tracer_factory=tf
+    )
+    assert code == code1 == 0
+    assert out.replace(str(plain), "X") == out1.replace(str(one), "X")
+    assert "repeats" not in out1
+    (a,) = (plain / "runs").iterdir()
+    (b,) = (one / "runs").iterdir()
+    assert a.name == b.name == "20261111T093005Z-ollama.json"
+    assert a.read_bytes() == b.read_bytes()
+    assert "repeat" not in json.loads(b.read_text(encoding="utf-8"))
+    assert all(not any(t.startswith("repeat:") for t in tags) for _, tags in tf.calls)
+
+
+def test_repeat_outside_1_to_10_exits_2_before_any_call(tmp_path):
+    for bad in ("0", "11", "-1"):
+        code, out, err, factory = run(tmp_path, [], "--repeat", bad)
+        assert code == 2
+        assert out == ""
+        assert "--repeat" in err
+        assert factory.calls == [] and factory.client.requests == []
+    assert not (tmp_path / "runs").exists()
+    code, _, _, _ = run(tmp_path, [], "--repeat", "x")
+    assert code == 2
+
+
+def test_repeat_10_is_allowed(tmp_path):
+    code, out, _, _ = run(
+        tmp_path, HP_OK * 10, "--repeat", "10", "--only", "hp", now=ticking_clock(1.5)
+    )
+    assert code == 0
+    assert out.splitlines()[-1] == "10/10 passed over 10 repeats"
+    assert len(_reports(tmp_path)) == 10
+
+
+def test_a_failure_in_a_later_repeat_exits_1_and_all_reports_are_written(tmp_path):
+    code, out, _, _ = run(
+        tmp_path, ONE_RUN + HP_BAD + LAP_OK + OFF_OK, "--repeat", "2", now=ticking_clock(1.5)
+    )
+    assert code == 1
+    assert len(_reports(tmp_path)) == 2
+    assert out.splitlines()[-1] == "5/6 passed over 2 repeats"
+
+
+def test_unreachable_model_on_the_first_case_of_repeat_2_stops_repeat_3(tmp_path):
+    code, out, err, factory = run(
+        tmp_path,
+        ONE_RUN + [ModelUnreachableError("server down")],
+        "--repeat",
+        "3",
+        now=ticking_clock(1.5),
+    )
+    assert code == 1
+    assert "server down" in err
+    assert len(factory.client.requests) == 7  # repeat 1 (6 requests), 1 call of repeat 2
+    assert [n for n in _reports(tmp_path)] == ["20261111T093005Z-ollama-r1.json"]
+    assert "over 3 repeats" not in out
+
+
+def test_unreachable_model_on_repeat_1_writes_nothing(tmp_path):
+    code, _, err, _ = run(tmp_path, [ModelUnreachableError("down")], "--repeat", "2")
+    assert code == 1
+    assert "down" in err
+    assert not (tmp_path / "runs").exists()
+
+
+def test_a_repeat_report_is_an_ordinary_report(tmp_path):
+    from advisor.evals.report import parse_report
+
+    run(tmp_path, ONE_RUN * 2, "--repeat", "2", now=ticking_clock(1.5))
+    for path in (tmp_path / "runs").iterdir():
+        parse_report(path.read_text(encoding="utf-8"))
