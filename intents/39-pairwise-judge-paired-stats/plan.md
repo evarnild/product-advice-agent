@@ -410,3 +410,10 @@ match the validation against". (5) The test count above is corrected to 1135 bef
 step 1 (+169). Mutants killed, restored by copy: M24 (`0 <= r[0]`), P14 (b stem
 dropped from the hash), G1 (`\n\n` to `\n`), M19 (dropping `or not used`). The four
 "Worth a look" items were left alone.
+
+### 2026-12-14: review round 2 rework (implementer)
+
+Test only. `trust_label("**Verdict: trusted.**\n", ["HASH"])` (no `Prompt sha256` line)
+is asserted to give "advisory (no prompt hash to match the validation against)"; mutant
+M19b (`if not used:`) is killed, source restored by copy. P15 and the "Worth a look"
+items left alone.
