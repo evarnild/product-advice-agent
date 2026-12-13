@@ -321,6 +321,79 @@ def section_judge(
     return [*lines, *_signal(va, vb, shared)]
 
 
+@dataclass(frozen=True)
+class PairFile:
+    """One (A_k, B_k) pair's judgement file as found: `rows` is None when neither name exists."""
+
+    a: str
+    b: str
+    rows: Sequence[Mapping[str, Any]] | None
+    swapped: bool = False  # found as `<b>__<a>.jsonl`: read with the sides swapped
+
+
+def _as_ab(row: Mapping[str, Any], swapped: bool) -> str | None:
+    """The row's outcome from side A's point of view: "a", "b", "tie" or None (an error)."""
+    outcome = row.get("outcome")
+    if outcome not in ("a", "b", "tie"):
+        return None
+    if swapped and outcome != "tie":
+        return "b" if outcome == "a" else "a"
+    return str(outcome)
+
+
+def section_pairwise(
+    a: Side, b: Side, ids: Sequence[str], files: Sequence[PairFile], trust: str
+) -> list[str]:
+    """B18.4: B's wins, losses and ties over cases, the test, the interval, errors."""
+    lines = [f"## 4. Pairwise preferences ({trust})", ""]
+    wanted = set(ids)
+    net: dict[str, int] = {}
+    errors = inconsistent = 0
+    found = 0
+    for f in files:
+        if f.rows is None:
+            lines.append(
+                f"no pairwise file for {f.a} (a) and {f.b} (b): "
+                f"run advisor-analysis judge-pair {f.a} {f.b}"
+            )
+            continue
+        found += 1
+        how = f" (read as {f.b}__{f.a}, sides swapped)" if f.swapped else ""
+        lines.append(f"pair {f.a} (a) and {f.b} (b){how}: {len(f.rows)} line(s)")
+        for row in f.rows:
+            case_id = row.get("case_id")
+            if case_id not in wanted:
+                continue
+            side = _as_ab(row, f.swapped)
+            if side is None:
+                errors += 1
+                continue
+            if row.get("consistent") is False:
+                inconsistent += 1
+            net[str(case_id)] = net.get(str(case_id), 0) + (
+                1 if side == "b" else -1 if side == "a" else 0
+            )
+    if not found:
+        return lines
+    wins = sum(1 for v in net.values() if v > 0)
+    losses = sum(1 for v in net.values() if v < 0)
+    ties = len(net) - wins - losses
+    decided = wins + losses
+    share = f"{ties / len(net):.3f}" if net else "n/a"
+    lines.append(
+        f"over {len(net)} cases: b wins {wins}, a wins {losses}, ties {ties} (tie share {share})"
+    )
+    lines.append(f"judge errors: {errors}; order-inconsistent outcomes: {inconsistent}")
+    if decided:
+        lo, hi = wilson(wins, decided)
+        lines.append(
+            f"b's win rate over the {decided} decided cases (ties left out): "
+            f"{wins / decided:.3f}, 95% interval {lo:.3f} to {hi:.3f} (Wilson)"
+        )
+    lines.append(f"{decided} cases decided, {wins} favour b: " + sign_sentence(decided, wins))
+    return lines
+
+
 def header(a: Side, b: Side, pairing: Pairing, warnings: Sequence[str]) -> list[str]:
     def names(side: Side) -> str:
         return ", ".join(n for n, _ in side)

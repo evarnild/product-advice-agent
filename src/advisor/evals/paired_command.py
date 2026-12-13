@@ -103,6 +103,21 @@ def read_jsonl(path: Path) -> list[dict[str, Any]] | None:
     return rows
 
 
+def _pair_files(
+    side_a: paired.Side, side_b: paired.Side, paths: PairedPaths
+) -> list[paired.PairFile]:
+    """B18.4: `<a>__<b>.jsonl` for each (A_k, B_k); the reverse name is read swapped."""
+    files: list[paired.PairFile] = []
+    for (name_a, _), (name_b, _) in zip(side_a, side_b, strict=False):
+        rows = read_jsonl(paths.pairwise_dir / f"{name_a}__{name_b}.jsonl")
+        if rows is not None:
+            files.append(paired.PairFile(name_a, name_b, rows))
+            continue
+        rows = read_jsonl(paths.pairwise_dir / f"{name_b}__{name_a}.jsonl")
+        files.append(paired.PairFile(name_a, name_b, rows, swapped=rows is not None))
+    return files
+
+
 def run_paired(
     *,
     a: list[Path],
@@ -127,8 +142,23 @@ def run_paired(
             }
         )
         trust = paired.trust_label(read_optional(paths.judge_validation), hashes)
+        pair_files = _pair_files(side_a, side_b, paths)
+        pair_hashes = sorted(
+            {
+                str(r["prompt_sha256"])
+                for f in pair_files
+                for r in f.rows or []
+                if r.get("prompt_sha256")
+            }
+        )
+        pair_trust = paired.trust_label(read_optional(paths.pairwise_validation), pair_hashes)
+        ids = paired.pair_cases(side_a, side_b).ids
         text = paired.paired_text(
-            side_a, side_b, judgements=judgements, judge_trust=trust, pairwise=None
+            side_a,
+            side_b,
+            judgements=judgements,
+            judge_trust=trust,
+            pairwise=paired.section_pairwise(side_a, side_b, ids, pair_files, pair_trust),
         )
     except (InputError, paired.PairedError) as e:
         print(e, file=err)

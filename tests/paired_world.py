@@ -65,6 +65,26 @@ class World:
             "\n".join(json.dumps(r) for r in rows) + "\n", encoding="utf-8"
         )
 
+    def add_pairwise(self, file_a, file_b, outcomes, prompt="PW", consistent=None):
+        """`evals/pairwise/<file_a>__<file_b>.jsonl`; `outcomes` maps case id to a/b/tie/None."""
+        rows = [
+            {
+                "case_id": i,
+                "a": file_a,
+                "b": file_b,
+                "outcome": o,
+                "consistent": (consistent or {}).get(i, True),
+                "orders": [],
+                "model": "m",
+                "prompt_sha256": prompt,
+                "judged_at": "2026-12-13T00:00:00Z",
+            }
+            for i, o in outcomes.items()
+        ]
+        (self.pairwise / f"{file_a}__{file_b}.jsonl").write_text(
+            "\n".join(json.dumps(r) for r in rows) + "\n", encoding="utf-8"
+        )
+
     def add_validation(self, path, verdict="trusted", prompt="PH"):
         text = (
             f"# Judge validation\n\n**Verdict: {verdict}.**\n\n"

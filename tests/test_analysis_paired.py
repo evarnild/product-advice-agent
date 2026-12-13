@@ -25,7 +25,8 @@ def test_sections_come_in_order_with_one_report_a_side(w):
     assert heads[0] == "## 1. Code checks"
     assert heads[1] == "## 2. Noise"
     assert heads[2].startswith("## 3. judge-no-fit verdicts")
-    assert len(heads) == 3
+    assert heads[3].startswith("## 4. Pairwise preferences")
+    assert len(heads) == 4
     assert "a: a1 8/10; mean pass rate 0.800; 0 ERROR" in out
     assert "b: b1 9/10; mean pass rate 0.900; 0 ERROR" in out
     assert "c1: a 0/1, b 1/1" in out and "c2: a 0/1, b 1/1" in out
@@ -239,3 +240,139 @@ def test_out_writes_the_same_text_and_nothing_else(w):
     assert [p for p in w.snapshot() if p not in before] == ["out", "out\\paired.md"] or [
         p for p in w.snapshot() if p not in before
     ] == ["out", "out/paired.md"]
+
+
+# --- section 4: pairwise preferences -----------------------------------------
+
+
+def two_sides(w):
+    w.add_report("a1", all_pass())
+    w.add_report("b1", all_pass())
+
+
+def section4(out):
+    return out.split("## 4.")[1]
+
+
+def test_section_4_counts_wins_losses_and_ties_of_b(w):
+    two_sides(w)
+    outcomes = {i: "b" for i in IDS[:7]} | {"c8": "a", "c9": "tie", "c10": "tie"}
+    w.add_pairwise("a1", "b1", outcomes)
+    code, out, err = w.paired(["a1"], ["b1"])
+    assert code == 0, err
+    s4 = section4(out)
+    assert "pair a1 (a) and b1 (b): 10 line(s)" in s4
+    assert "over 10 cases: b wins 7, a wins 1, ties 2 (tie share 0.200)" in s4
+    assert "judge errors: 0; order-inconsistent outcomes: 0" in s4
+    assert "8 cases decided, 7 favour b: no evidence of a difference (p = 0.070)" in s4
+    assert (
+        "b's win rate over the 8 decided cases (ties left out): 0.875, 95% interval 0.529 to 0.978"
+        in s4
+    )
+
+
+def test_section_4_states_a_significant_preference(w):
+    two_sides(w)
+    w.add_pairwise("a1", "b1", {i: "b" for i in IDS[:8]})
+    _, out, _ = w.paired(["a1"], ["b1"])
+    assert "8 cases decided, 8 favour b: B better than A (p = 0.008)" in section4(out)
+
+
+def test_section_4_reverse_file_is_read_with_the_sides_swapped(w):
+    two_sides(w)
+    # the file is b1__a1: its "a" is this comparison's B
+    w.add_pairwise("b1", "a1", {"c1": "a", "c2": "a", "c3": "b", "c4": "tie"})
+    code, out, _ = w.paired(["a1"], ["b1"])
+    assert code == 0
+    s4 = section4(out)
+    assert "pair a1 (a) and b1 (b) (read as b1__a1, sides swapped): 4 line(s)" in s4
+    assert "over 4 cases: b wins 2, a wins 1, ties 1" in s4
+
+
+def test_section_4_missing_file_is_named_with_the_command(w):
+    two_sides(w)
+    _, out, _ = w.paired(["a1"], ["b1"])
+    s4 = section4(out)
+    assert "no pairwise file for a1 (a) and b1 (b): run advisor-analysis judge-pair a1 b1" in s4
+    assert "wins" not in s4
+
+
+def test_section_4_errors_and_order_inconsistent_are_counted(w):
+    two_sides(w)
+    w.add_pairwise(
+        "a1",
+        "b1",
+        {"c1": "b", "c2": None, "c3": "tie", "c4": "tie"},
+        consistent={"c3": False, "c4": False},
+    )
+    _, out, _ = w.paired(["a1"], ["b1"])
+    s4 = section4(out)
+    assert "judge errors: 1; order-inconsistent outcomes: 2" in s4
+    assert "over 3 cases: b wins 1, a wins 0, ties 2" in s4
+
+
+def test_section_4_with_repeats_nets_the_pairs_per_case(w):
+    for k in (1, 2, 3):
+        w.add_report(f"a{k}", all_pass())
+        w.add_report(f"b{k}", all_pass())
+    w.add_pairwise("a1", "b1", {"c1": "b", "c2": "a", "c3": "b"})
+    w.add_pairwise("a2", "b2", {"c1": "b", "c2": "tie", "c3": "a"})
+    w.add_pairwise("a3", "b3", {"c1": "tie", "c2": "a", "c3": "b"})
+    code, out, _ = w.paired(["a1", "a2", "a3"], ["b1", "b2", "b3"])
+    assert code == 0
+    s4 = section4(out)
+    # c1: +1 +1 0 = B; c2: -1 0 -1 = A; c3: +1 -1 +1 = B
+    assert "over 3 cases: b wins 2, a wins 1, ties 0" in s4
+    assert s4.count("line(s)") == 3
+
+
+def test_section_4_uses_the_smaller_repeat_count(w):
+    for n in ("a1", "a2", "b1"):
+        w.add_report(n, all_pass())
+    w.add_pairwise("a1", "b1", {"c1": "b"})
+    _, out, _ = w.paired(["a1", "a2"], ["b1"])
+    s4 = section4(out)
+    assert s4.count("line(s)") == 1 and "run advisor-analysis judge-pair" not in s4
+
+
+def test_section_4_ignores_cases_left_out_of_the_pairing(w):
+    w.add_report("a1", all_pass(), questions={"c1": "old"})
+    w.add_report("b1", all_pass(), questions={"c1": "new"})
+    w.add_pairwise("a1", "b1", {"c1": "b", "c2": "b"})
+    _, out, _ = w.paired(["a1"], ["b1"])
+    assert "over 1 cases: b wins 1" in section4(out)
+
+
+@pytest.mark.parametrize(
+    ("setup", "label"),
+    [
+        ("trusted", "judge trusted"),
+        ("not trusted", "advisory (the judge is not trusted by its validation)"),
+        ("missing", "advisory (no validation file)"),
+        ("changed", "advisory (the validation was of a different prompt)"),
+    ],
+)
+def test_section_4_trust_label(w, setup, label):
+    two_sides(w)
+    w.add_pairwise("a1", "b1", {"c1": "b"}, prompt="PW")
+    if setup == "trusted":
+        w.add_validation(w.pairwise_validation, prompt="PW")
+    elif setup == "not trusted":
+        w.add_validation(w.pairwise_validation, verdict="not trusted", prompt="PW")
+    elif setup == "changed":
+        w.add_validation(w.pairwise_validation, prompt="OTHER")
+    _, out, _ = w.paired(["a1"], ["b1"])
+    assert f"## 4. Pairwise preferences ({label})" in out
+    # the two trust labels are independent
+    assert "## 3. judge-no-fit verdicts (advisory (no validation file))" in out
+
+
+def test_the_four_sections_in_order_and_each_ends_with_a_sentence(w):
+    two_sides(w)
+    w.add_judgements("a1", {"c1": True})
+    w.add_judgements("b1", {"c1": False})
+    w.add_pairwise("a1", "b1", {"c1": "a"})
+    _, out, _ = w.paired(["a1"], ["b1"])
+    positions = [out.index(h) for h in ("## 1.", "## 2.", "## 3.", "## 4.")]
+    assert positions == sorted(positions)
+    assert "too few to test: 1 cases differ; at least 6 are needed" in section4(out)
