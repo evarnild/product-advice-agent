@@ -27,7 +27,7 @@ from typing import Any, TextIO
 
 from advisor.catalogue import CatalogueError, load_catalogue
 from advisor.config import ConfigError, load_env, load_settings
-from advisor.evals import judging
+from advisor.evals import judging, paired_command
 from advisor.evals import run as eval_run
 from advisor.evals import taxonomy as tax
 from advisor.evals.annotate import (
@@ -167,6 +167,27 @@ def _parser() -> argparse.ArgumentParser:
     jv = sub.add_parser("judge-validate", help="measure the judge against the owner's labels")
     _judge_options(jv)
     jv.add_argument("--out", type=Path, default=judging.DEFAULT_VALIDATION)
+
+    pa = sub.add_parser(
+        "paired", help="paired statistics for two sides of eval runs; no model (§39)"
+    )
+    pa.add_argument(
+        "--a", type=Path, nargs="+", required=True, help="reports of side A (or baseline)"
+    )
+    pa.add_argument(
+        "--b", type=Path, nargs="+", required=True, help="reports of side B (or baseline)"
+    )
+    pa.add_argument("--out", type=Path, default=None, help="also write the text to this file")
+    pa.add_argument("--runs-dir", type=Path, default=paired_command.DEFAULT_RUNS_DIR)
+    pa.add_argument("--baseline", type=Path, default=paired_command.DEFAULT_BASELINE)
+    pa.add_argument("--judgements-dir", type=Path, default=paired_command.DEFAULT_JUDGEMENTS_DIR)
+    pa.add_argument("--pairwise-dir", type=Path, default=paired_command.DEFAULT_PAIRWISE_DIR)
+    pa.add_argument(
+        "--judge-validation", type=Path, default=paired_command.DEFAULT_JUDGE_VALIDATION
+    )
+    pa.add_argument(
+        "--pairwise-validation", type=Path, default=paired_command.DEFAULT_PAIRWISE_VALIDATION
+    )
     return p
 
 
@@ -340,6 +361,23 @@ def main(
             model=args.model,
             env=env,
             client_factory=client_factory,
+            say=say,
+            err=err,
+        )
+
+    if args.command == "paired":
+        return paired_command.run_paired(
+            a=args.a,
+            b=args.b,
+            out_path=args.out,
+            paths=paired_command.PairedPaths(
+                args.runs_dir,
+                args.baseline,
+                args.judgements_dir,
+                args.pairwise_dir,
+                args.judge_validation,
+                args.pairwise_validation,
+            ),
             say=say,
             err=err,
         )
