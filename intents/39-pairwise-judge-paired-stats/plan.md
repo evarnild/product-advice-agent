@@ -362,7 +362,7 @@ bookkeeping commit; see `git log`).
 - **9** `paired` section 4 and its trust label.
 - **10** boundary tests; README and CLAUDE.md for the pairwise commands.
 
-Tests: 1304 passed in `uv run pytest` (was 1156 before step 1; +148). Kit tests: 500
+Tests: 1304 passed in `uv run pytest` (was 1135 before step 1; +169). Kit tests: 500
 pass. Final `npm run verify` green; `npm run check:intent` type-check PASS.
 Mutants tried (each killed by the new tests, restored by copy): sign-test sum bound
 and the 6-case minimum, Wilson z, reversed-file swap, net sign in section 4, the
@@ -399,3 +399,14 @@ Assumptions beyond the plan:
   `0.062`; the exact fraction is tested).
 - In section 1 the passed/total per repeat and the ERROR count are over the paired
   cases (the ids that survive the question and one-side-only rules).
+
+### 2026-12-14: review round 1 rework (implementer)
+
+Tests only, no behaviour change. (1) The noise test now has a repeated side with a
+case at 0/3 and others at 3/3 and asserts neither is listed (count 1 of 12). (2)
+`display_order`'s test varies the b stem too. (3) `judge.conversation` is pinned to
+its exact text. (4) `trust_label(trusted validation, [])` asserts "no prompt hash to
+match the validation against". (5) The test count above is corrected to 1135 before
+step 1 (+169). Mutants killed, restored by copy: M24 (`0 <= r[0]`), P14 (b stem
+dropped from the hash), G1 (`\n\n` to `\n`), M19 (dropping `or not used`). The four
+"Worth a look" items were left alone.

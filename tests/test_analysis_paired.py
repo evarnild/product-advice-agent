@@ -38,15 +38,17 @@ def test_sections_come_in_order_with_one_report_a_side(w):
 
 def test_noise_only_with_repeats(w):
     w.add_report("a1", all_pass())
-    w.add_report("b1", all_pass(gps="FAIL") | {"gps": "PASS"})
-    w.add_report("b2", all_pass() | {"gps": "FAIL"})
-    w.add_report("b3", all_pass() | {"gps": "PASS"})
-    w.add_report("a1x", all_pass() | {"gps": "PASS"})
+    w.add_report("b1", all_pass(gps="FAIL") | {"gps": "PASS", "dead": "FAIL"})
+    w.add_report("b2", all_pass() | {"gps": "FAIL", "dead": "FAIL"})
+    w.add_report("b3", all_pass() | {"gps": "PASS", "dead": "FAIL"})
+    w.add_report("a1x", all_pass() | {"gps": "PASS", "dead": "PASS"})
     code, out, _ = w.paired(["a1x"], ["b1", "b2", "b3"])
     assert code == 0
     assert "a: one run: per-case noise is not measured" in out
-    assert "b: 1 of 11 cases passed in some repeats only" in out
+    assert "b: 1 of 12 cases passed in some repeats only" in out
     assert "  gps 2/3" in out
+    # 0/3 and 3/3 are not noise
+    assert "dead 0/3" not in out and "c1 3/3" not in out
 
 
 def test_repeats_give_rates_and_the_favour_form(w):

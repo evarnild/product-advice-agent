@@ -301,7 +301,8 @@ def test_display_order_is_stable_and_uses_both_stems():
     assert shown == {True, False}  # both orders occur
     assert any(
         pw.display_order("case", f"r{i}", "rb") != one for i in range(40)
-    )  # the stems matter
+    )  # the a stem matters
+    assert any(pw.display_order("case", "ra", f"r{i}") != one for i in range(40))  # and the b stem
 
 
 def test_choice_is_mapped_back_from_what_was_shown():
