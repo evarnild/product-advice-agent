@@ -6,13 +6,13 @@ status: accepted
 title: Pairwise judging and paired statistics for two eval runs
 review_tier:
 intent_accepted: 2026-12-13 by-agent    # owner: "accept 39 /auto 39"
-spec_accepted:
+spec_accepted: 2026-12-13 by-agent    # owner: "accept 39 as it stands"
 plan_approved:
 live_checked:
 merged:
 auto_authorized: 2026-12-13 by-agent    # owner: "accept 39 /auto 39"
 auto_round:
-auto_stopped: spec drafted, waiting for spec_accepted
+auto_stopped:
 follows_up:
 links:
   - intents/16-llm-judge    the single-answer judge whose call path and validation it follows
