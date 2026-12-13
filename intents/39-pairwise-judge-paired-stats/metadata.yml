@@ -2,7 +2,7 @@
 id: 39
 slug: pairwise-judge-paired-stats
 type: feature
-status: accepted
+status: in-review
 title: Pairwise judging and paired statistics for two eval runs
 review_tier:
 intent_accepted: 2026-12-13 by-agent    # owner: "accept 39 /auto 39"

@@ -336,3 +336,66 @@ Mutation guide (the test that fails if the line is mutated):
 <!-- The implementer appends here, one entry per phase: date, commits, what
 shipped, test counts, anything that diverged from the plan. Nothing above
 this line is the implementer's to edit. -->
+
+### 2026-12-13: steps 1-10 (implementer)
+
+Commits (one per step, in order): step 1 `84dc23f`, step 2 `8cbedeb`, step 3
+`366adf9`, step 4 `cc0694b`, step 5 `fcbdaa1`, step 6 `277e1e5`, step 7 `e9551de`,
+step 8 `140af8c`, step 9 `5f76ec5`, step 10 (this branch's tip before the
+bookkeeping commit; see `git log`).
+
+- **1** `evals/paired.py`: `sign_test` (integers, `Fraction`), `format_p`,
+  `sign_sentence`, `wilson`, `rate`/`favour`, `side_check`, `between_warnings`,
+  `pair_cases`; `baseline.source_warnings` extracted from `compare` (same text).
+- **2** `advisor-eval --repeat N`: the per-repeat body is `_run_once`; N=1 is the
+  old path byte for byte (a test compares the two report files). `--repeat` outside
+  1..10 exits 2 before a client is built.
+- **3** `paired` sections 1-3 and the trust label; `paired_command.py` (I/O),
+  `tests/paired_world.py` (test tree helper).
+- **4** README and CLAUDE.md for `--repeat` and `paired`.
+- **5** `pairwise.py` (pair text, `PAIR_SCHEMA`, `parse_pair`, `outcome`,
+  `select_cases`), `prompts/judge-pair.md`; `judge.side_text` split out of
+  `judge.conversation` (same output).
+- **6** `pairwise_judging.py` and `judge-pair`.
+- **7** pair label line, `display_order`, `make_pairs_app` in `view.py`, `view-pairs`.
+- **8** `pair_agreement`, `validation_markdown`, `judge-pair-validate`.
+- **9** `paired` section 4 and its trust label.
+- **10** boundary tests; README and CLAUDE.md for the pairwise commands.
+
+Tests: 1304 passed in `uv run pytest` (was 1156 before step 1; +148). Kit tests: 500
+pass. Final `npm run verify` green; `npm run check:intent` type-check PASS.
+Mutants tried (each killed by the new tests, restored by copy): sign-test sum bound
+and the 6-case minimum, Wilson z, reversed-file swap, net sign in section 4, the
+order mapping, the order-inconsistent flag, identical-answers strip, the 30-pair
+and 0.8 bounds, a judge tie counted as a hit, the `repeat:<k>` tag, `MAX_REPEAT`,
+and `source_warnings` inversion.
+
+Divergences and choices (none changes the spec):
+
+- The paired command's I/O is a new `evals/paired_command.py` (the plan put it in
+  `analysis.py`); `analysis.py` only has the subparsers and a thin dispatch.
+- Between steps I ran `npm run verify:product` (the product half, which holds every
+  changed file) and the full `npm run verify` after steps 4 and 10; the kit half
+  (`node --test`, ~4 min) does not read Python. One kit test
+  (`runBounded: a survivor of the tree kill`, `scripts/remote-io.test.mjs`) failed
+  once under load after step 4 and passed alone and on the final full run.
+- Step 3's first commit was amended once (a line over the ruff limit in a test
+  helper) before step 4.
+- Defaults taken for the plan's two questions: the within-side check also applies
+  to the list form of `judge-pair`; `view-pairs` shows every judgeable case, no status.
+
+Assumptions beyond the plan:
+
+- `judge-pair --only` naming an id in neither report exits 2 (like `advisor-eval`).
+- In `judge-pair` lines, `consistent` is false only for an order-inconsistent tie; a
+  judge error has `consistent: true` and `outcome: null`.
+- `judge-pair-validate` skips a label whose stored answers differ from the reports'
+  (the owner chose between other answers) and lists it; the validation also lists
+  files with a bad name or a missing report.
+- With several pairs `judge-pair` prints `pair k: <a> (a) against <b> (b)` before
+  each block and writes one file per pair.
+- The tool-call count line is the first output line, before any warning.
+- p values print with Python's `.3f` (half to even on an exact tie, so 0.0625 prints
+  `0.062`; the exact fraction is tested).
+- In section 1 the passed/total per repeat and the ERROR count are over the paired
+  cases (the ids that survive the question and one-side-only rules).
