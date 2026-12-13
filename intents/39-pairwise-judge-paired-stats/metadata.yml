@@ -1,0 +1,21 @@
+# generated-by: product-advice-agent/intent@0.3.0
+id: 39
+slug: pairwise-judge-paired-stats
+type: feature
+status: draft
+title: Pairwise judging and paired statistics for two eval runs
+review_tier:
+intent_accepted:
+spec_accepted:
+plan_approved:
+live_checked:
+merged:
+auto_authorized:
+auto_round:
+auto_stopped:
+follows_up:
+links:
+  - intents/16-llm-judge    the single-answer judge whose call path and validation it follows
+  - intents/17-evals-every-change    the compare and baseline it adds statistics beside
+  - intents/8-offline-evals    the run reports it pairs
+blocked_by:
