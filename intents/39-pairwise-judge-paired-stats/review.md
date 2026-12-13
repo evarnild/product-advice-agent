@@ -3,6 +3,116 @@
 
 verdict: rework
 tier: reviewed
+reviewed-commit: 9a90267
+main: d72126d
+round: 3
+sampled: no
+run: auto
+live-check: owed
+
+## Passes
+| # | Pass | Result |
+| --- | --- | --- |
+| 1 | Intent and plan match | pass. `git diff cf1e926 9a90267 -- src/` is empty. The rework 8c5dfca adds one assertion in `tests/test_analysis_judge_pair_validate.py` (lines 113-115) and a Progress entry below the marker; 9a90267 only bumps `auto_round: 3`. Round 1's reading holds. |
+| 2 | Type check | pass. The only error is the owed live check, the owner's to clear (output below). |
+| 3 | Behaviour against the spec | pass. src/ unchanged since round 1; round 1's B1-B21 and AC1-AC11 reading carries over. AC12 is the owner's manual check. No eval run is owed. |
+| 4 | Tests prove the behaviour | findings (1). M19b is killed. A new survivor, T3, on `paired.py:201`; T4 (`.strip()`) survives, Worth a look; P15 still equivalent. |
+| 5 | Conventions | pass. The new assertion is pure. |
+| 6 | Numbers in prose | pass. Progress: 1135 before step 1, +169; the rework adds an assertion, not a test, so 1305 at 9a90267. |
+| 7 | Documentation | pass. README.md and CLAUDE.md unchanged since round 2. |
+| 8 | Guardrails and hygiene | pass. ruff, format, mypy clean; no dependency change; no secret. |
+| 9 | Repository-specific footguns | pass (the list is empty) |
+
+## Type check
+```
+> node scripts/check-intent.mjs
+type-check: FAIL (intent 39, feature)
+  error: A live check is owed and not recorded. Do the steps in intents/39-pairwise-judge-paired-stats/review.md → ## Live check, then set live_checked: <date> in intents/39-pairwise-judge-paired-stats/metadata.yml.
+  note:  22 file(s), 3814 line(s) changed outside intents/.
+exit: 1
+```
+The only error is the live check round 1 set as owed: the owner's to clear, not a rework finding (`/review` step 1's exception).
+
+## Findings
+
+### Round 3
+- **MEDIUM** `src/advisor/evals/paired.py:201`: mutant T3 survived. `if used != {recorded[0]}:` → `if not used & {recorded[0]}:` passes the full suite (1305 passed). `paired_command.py:136-143` and `:146-154` collect a *set* of `prompt_sha256` over every judgements or pairwise file of both sides, so mixed hashes arise when reports were judged before and after a prompt edit. B20 says "judge trusted" only when the validation's prompt sha256 "equals the judgements' `prompt_sha256`"; the code is right ("advisory (the validation was of a different prompt)"), but no test pins it, and the mutant would show an untrusted judge as trusted whenever any one hash matches. Needs rework: in `tests/test_analysis_judge_pair_validate.py::test_a_trusted_markdown_is_read_as_trusted_by_the_trust_label`, add `assert paired.trust_label(text, ["HASH", "OTHER"]) == "advisory (the validation was of a different prompt)"`.
+- **LOW** `src/advisor/evals/paired.py:197`: mutant T4 survived. Dropping `.strip()` from `line[len(_PROMPT_LINE) :].strip()` passes; `splitlines()` already drops `\r`, so files `validation_markdown` writes behave the same. Only a hand-edited trailing space would change the label. Worth a look.
+
+### Round 2, resolution
+- **LOW** `paired.py:199` M19b: resolved. 8c5dfca's assertion kills it (`test_a_trusted_markdown_is_read_as_trusted_by_the_trust_label`: with no Prompt sha256 line the mutant reaches `recorded[0]` and raises IndexError).
+
+### Worth a look (round 1, carried forward unchanged, left for the owner)
+- **LOW** `src/advisor/evals/paired.py:357`: the missing-pair hint prints `judge-pair a1 b1` with report stems; `judge-pair` takes file paths. Worth a look.
+- **LOW** `src/advisor/evals/paired_command.py:173`: an unwritable `--out` exits 2 after printing (B15: "always exits 0 when it printed"). Worth a look.
+- **LOW** `src/advisor/evals/paired.py:43`: `format_p` rounds half to even, so 0.0625 prints `0.062`. Worth a look.
+- **LOW** `src/advisor/evals/pairwise_judging.py:194`: `judge-pair --only x` rewrites `<a>__<b>.jsonl` with only x, per B10; a trap when re-judging one case. Worth a look.
+
+## Not checked
+- **The real Anthropic judge** (`judge-pair`, `judge-pair-validate`): whether the API accepts `PAIR_SCHEMA` through `output_config.format`, whether real replies parse, whether preferences are order-consistent. All tests use a fake. Rule 3.
+- **`view-pairs` in a real browser** under uvicorn: buttons, note field, Next/Previous, blinding as a person sees it.
+- **`advisor-eval --repeat N` on a real model**, and the `repeat:<k>` / `run:<stamp>` tags in a real Langfuse.
+- **AC12**, the owner's manual check; `evals/pairwise/` does not exist yet.
+- **Mutation scope this round:** 8 mutants, all on `trust_label` (paired.py 190-203) plus P15. Earlier rounds' mutants not re-run (src/ unchanged since round 1). `paired_command.py:136-154` not mutated this round (round 1's C1-C8 covered it).
+- **P15** (`pairwise.py:251`, `% 2 == 0` → `== 1`) survives, judged equivalent: B11 asks for a stable hash of the case id and both stems, not a parity.
+- Each mutant ran the full `uv run pytest -x -q -p no:cacheprovider`; kit tests and ruff/mypy not per mutant.
+- Edge cases still not reviewed: two reports with the same stem in different directories; repeats in one side with different `--only` selections.
+- **The round-3 rework itself** (the T3 assertion) is not reviewed by any round: this was the run's last round.
+
+## Live check
+- owed: rule 3. Real model output through the Anthropic structured-output API (`judge-pair`, `judge-pair-validate`), the `view-pairs` UI in a browser, and the `repeat:<k>` tags in Langfuse (Not checked, items 1-3). No rule-1 path is touched (`src/advisor/evals/prompts/` is not `src/advisor/prompts/`).
+- steps (in the worktree `C:/Users/eric/src/product-advice-agent-wt/39-pairwise-judge-paired-stats`, Ollama running, `ANTHROPIC_API_KEY` in `.env`; the paid part costs cents):
+  1. `uv run advisor-eval --repeat 2 --only gps-watch,nc-headphones-under-200`: per-repeat PASS/FAIL lines, two `report:` lines naming `evals/runs/<group>-ollama-r1.json` and `-r2.json` with the same `<group>`, last line `<p>/<t> passed over 2 repeats`. With the `LANGFUSE_*` variables set, the traces carry `repeat:1` / `repeat:2` and `run:<stamp>`.
+  2. The same command with `--model <another local model>` (or `--provider anthropic`) for side B; its group stamp differs from A's.
+  3. `uv run advisor-analysis judge-pair evals/runs/<A-r1>.json evals/runs/<B-r1>.json` (paths, not stems): first line `N model call(s) to make` (2 per judged case), then `A|B|TIE <case>: <one-sentence reason>` lines, no `ERROR` from a schema rejection or parse failure; `evals/pairwise/<A-r1>__<B-r1>.jsonl` written with two `orders` per case.
+  4. `uv run advisor-analysis view-pairs evals/runs/<A-r1>.json evals/runs/<B-r1>.json`: prints `serving http://127.0.0.1:5209 (choices: evals/pairwise/labels/<A>__<B>.jsonl); Ctrl+C stops it` (`--port N` changes it). Open it and pick 1, 2 or tie on both cases with a note: the page never names the reports, models or PASS/FAIL statuses; the side shown as "1" can differ between cases; the labels file gains one line per save with `choice` a, b or tie.
+  5. `uv run advisor-analysis judge-pair-validate`: writes `evals/pairwise/validation.md` with the 3x3 table and a line beginning "**Verdict: not trusted.**" with the reasons (fewer than 30 pairs).
+  6. `uv run advisor-analysis paired --a evals/runs/<A-r1>.json evals/runs/<A-r2>.json --b evals/runs/<B-r1>.json evals/runs/<B-r2>.json`: four sections in order (code checks, noise, judge-no-fit verdicts, pairwise), noise measured per side, section 3 a "no judgements file … (run advisor-analysis judge on it)" line, section 4 the r1 pair read and the r2 pair named "no pairwise file".
+- you should see: as listed under each step. A schema rejection, an unparsed reply, a report or model named on the page, or a crash is a defect: leave `live_checked:` empty and send the change back.
+
+## Eval run
+- not owed (no listed path). `uv run advisor-analysis owes-run --base main` printed "not owed (no listed path changed)", exit 0, at 9a90267.
+
+## Verified myself vs. taken on trust
+**Verified myself** (reviewer agent, worktree at 9a90267; `git status --short` empty before and after):
+- HEAD 9a90267 on `feat/39-pairwise-judge-paired-stats`; contains main d72126d (`git merge-base --is-ancestor`); not on origin (`git ls-remote` empty); `status: in-review`.
+- `git diff --stat cf1e926 9a90267`: metadata.yml, plan.md (+7 Progress lines), review.md, the test (+3); `-- src/` empty.
+- `npm run verify`: exit 0; "All checks passed!", "270 files already formatted", mypy clean (38 files), "1305 passed in 23.19s". `npm run test:kit`: 500/500.
+- `npm run check:intent`: FAIL with only the owed-live-check error, 22 files, 3814 lines, exit 1.
+- `uv run advisor-analysis owes-run --base main`: not owed.
+- `npm run sdlc:scan -- --sample-due auto --exclude 39`: "nth attested auto change = 12, every 3, sampled: yes"; not applied (verdict rework).
+- Live-check steps re-checked against the code: `analysis.py:76-77`, `:122`, `:359`; `pairwise_judging.py:171`; `run.py:312`, `:357-358`, `:416`; `paired.py:317`, `:356`; `pairwise.py:395`; both case ids in `evals/cases.jsonl`.
+- Mutants (8, byte replace with a count of 1 asserted, full suite, restored by copy with a byte check):
+
+| Mutant | Target (src/advisor/evals/) | Change | Result | Killing test |
+| --- | --- | --- | --- | --- |
+| M19b | paired.py:199 | `if not recorded or not used:` → `if not used:` | killed | `test_analysis_judge_pair_validate.py::test_a_trusted_markdown_is_read_as_trusted_by_the_trust_label` |
+| M19 | paired.py:199 | → `if not recorded:` | killed | same test |
+| T1 | paired.py:196 | verdict check inverted | killed | same test |
+| T2 | paired.py:191 | `"advisory (no validation file)"` → `"judge trusted"` | killed | `test_analysis_paired.py::test_section_3_trust_label[missing-…]` |
+| T3 | paired.py:201 | `if used != {recorded[0]}:` → `if not used & {recorded[0]}:` | **survived** | none (MEDIUM finding) |
+| T4 | paired.py:197 | `.strip()` dropped | survived | none (Worth a look) |
+| T5 | paired.py:203 | `"judge trusted"` → `"advisory (x)"` | killed | `test_a_trusted_markdown_is_read_as_trusted_by_the_trust_label` |
+| P15 | pairwise.py:251 | `% 2 == 0` → `== 1` | survived | none (equivalent) |
+
+**Coordinator, re-run** (worktree at 9a90267):
+- `npm run verify`: exit 0; kit `tests 500 / pass 500 / fail 0`, "All checks passed!", "270 files already formatted", "Success: no issues found in 38 source files", "1305 passed in 25.70s". Matches.
+- `npm run check:intent`: FAIL, only "A live check is owed and not recorded", 22 files, 3814 lines, exit 1. Matches.
+- Mutants, each applied once, full `uv run pytest -x -q`, restored by copy with a byte check: T3 survived (1305 passed); T4 survived (1305 passed); M19b killed by `test_a_trusted_markdown_is_read_as_trusted_by_the_trust_label`; P15 survived (1305 passed). All match. `git status --short` clean after.
+
+**Taken on trust:**
+- Earlier rounds' killed mutants (not re-run; src/ unchanged since round 1).
+- Round 1's spec reading and its escaping, boundary and `--repeat 1` byte-identity probes.
+- That the kit tests are unaffected by the Python mutants.
+
+**Tier:** Attested by paths; round 1's HIGH finding (M24) raised it to Reviewed (policy input 3), not lowered.
+
+# Round 2 (history)
+
+# §39 review — Pairwise judging and paired statistics for two eval runs
+
+verdict: rework
+tier: reviewed
 reviewed-commit: cf1e926
 main: d72126d
 round: 2
