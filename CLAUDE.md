@@ -33,7 +33,8 @@ npm run setup:worktree  # uv sync --frozen: installs the product's dependencies
 uv run advisor "<question>"  # run the agent (local Ollama by default; ANTHROPIC_API_KEY only for anthropic, see README.md)
 uv run advisor-chat [--port N]  # the chat page on http://127.0.0.1:5300 (local, multi-turn; README.md "Chat in a browser")
 uv run advisor-analysis generate|view|taxonomy|counts|queue|import|judge|judge-validate  # error analysis on top of the evals (README.md; generate, taxonomy, judge and judge-validate call a model; queue and import need the three LANGFUSE_* variables)
-uv run advisor-eval  # score the agent on evals/cases.jsonl with a real model (README.md "Evaluating answers"; not part of verify)
+uv run advisor-eval [--repeat N]  # score the agent on evals/cases.jsonl with a real model (README.md "Evaluating answers"; --repeat 1..10 writes N reports; not part of verify)
+uv run advisor-analysis paired --a R.. --b R..  # paired statistics for two sides of runs (§39; no model; README.md "Paired statistics for two sides")
 uv run advisor-analysis owes-run|baseline|compare|hashes  # does a change owe an eval run; the committed baseline; flips against it; do a report's hashes match the files (no model; README.md "Eval runs")
 ```
 
@@ -229,6 +230,12 @@ is a generated pool, not committed (the 35 new cases were rewritten from it).
 and `compare`); `analysis.py` adds `baseline`, `compare`, `owes-run` and `hashes` (files and git, no model).
 A report's content hashes read CRLF as LF (`content_sha256`, `hash_form: "lf"`, §29).
 `REVIEW-POLICY.md` -> "Eval runs" is the rule, the skills the procedure.
+
+**Paired statistics** (§39): `evals/paired.py` is pure (the exact sign test in
+integers, Wilson, per-case rates, pairing and the section texts; not in `CORE_CODE`, tested
+like core) and `evals/paired_command.py` is its I/O (reports, judgements, validation files;
+no model). `baseline.source_warnings` is the one place `compare` and `paired` build the
+"differs" warnings.
 
 **Shared protocol** (neither core nor I/O): `tracer.py` holds the `Tracer`
 protocol and the no-op, SDK-free and without I/O, so the pure modules

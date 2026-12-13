@@ -145,6 +145,7 @@ uv run advisor-eval --only nc-headphones-under-200,gps-watch
 uv run advisor-eval --cases other.jsonl --report-dir some/dir --debug
 uv run advisor-eval --provider ollama     # local model (qwen3:8b unless --model)
 uv run advisor-eval --provider anthropic  # claude-haiku-5-5 unless --model; needs ANTHROPIC_API_KEY
+uv run advisor-eval --repeat 3            # the selected cases three times, three reports (1..10)
 ```
 
 `--provider` and `--model` win over `ADVISOR_MODEL_PROVIDER` and
@@ -214,6 +215,57 @@ asks):
 
 The suite reports; it does not gate anything, and `npm run verify` never runs
 it (it tests the scorers and the runner with a scripted fake).
+
+**Repeats (§39).** A model's answers vary between runs, so `--repeat N` (1 to 10,
+default 1) runs the selected cases N times in a row with the same client and
+settings. Each repeat is an ordinary report, readable by `compare`, `baseline`,
+`view`, `judge` and `hashes`. With N = 1 nothing changes. With N > 1 repeat k is
+written to `evals/runs/<group>-<provider>-r<k>.json` (`<group>` is repeat 1's
+stamp) and gains `"repeat": {"group", "index", "of"}`; each repeat has its own
+`started` and `run:<stamp>` tag, and its traces also carry `repeat:<k>`. Each
+repeat prints its own lines, then `<p>/<t> passed over <N> repeats`. Exit 0 when
+every case passed in every repeat, else 1; an unreachable or missing model on
+the first case of any repeat stops the remaining repeats with exit 1 (the
+reports already written stay). `--repeat` outside 1..10 exits 2 before any call.
+A local run takes N times as long.
+
+### Paired statistics for two sides (§39)
+
+```
+uv run advisor-analysis paired --a evals/runs/A.json --b evals/runs/B1.json evals/runs/B2.json evals/runs/B3.json
+uv run advisor-analysis paired --a baseline --b <reports> [--out paired.md]
+```
+
+Compares side A with side B, each one report or several repeats of one
+configuration. It calls no model, writes nothing unless `--out` is given (then
+the same text), prints and exits 0, or exits 2 on bad input. It decides
+nothing: each section ends with a sentence, never a verdict on the change.
+`--a baseline` is the report `evals/baseline.json`'s `source` names, read from
+`evals/runs/`.
+
+- The case, not the repeat, is the unit. A case's rate on a side is its
+  successes over the repeats that have a value; it favours the side with the
+  higher rate. With one report a side this is exactly the discordant-pair split
+  of McNemar's test.
+- The test is the exact two-sided sign test on the cases that favour a side
+  (integers; `p` to three decimals; level 0.05): "B better than A", "A better
+  than B" or "no evidence of a difference" (never "no difference"). With fewer
+  than 6 differing cases it says "too few to test" (and prints the counts and p);
+  with none, "no case differs".
+- Sections, in order: **1. Code checks** (passed/total per repeat, mean rate, the
+  cases that favour each side with both rates such as `gps-watch: a 3/3, b 1/3`,
+  `ERROR` counted as a failure); **2. Noise** (per side, the cases that passed in
+  some repeats and failed in others; with one report: "one run: per-case noise is
+  not measured"); **3. judge-no-fit verdicts** (§16, from
+  `evals/judgements/<report stem>.jsonl`, a case needing a verdict on both sides;
+  a report with no file is named). Section 3's header says "judge trusted" only
+  when `evals/judge/validation.md` says "**Verdict: trusted.**" and its prompt
+  sha256 is the one the judgements used; otherwise "advisory" with the reason.
+- Within a side every report must have the same `provider`, `model` and three
+  hashes (else exit 2 naming the field and the reports). Between the sides a
+  difference is a warning in `compare`'s words. Cases pair by id; an id whose
+  question differs is left out and listed; ids on one side only are counted; no
+  shared case is exit 2.
 
 ### Eval runs on every change that can move the answers
 
