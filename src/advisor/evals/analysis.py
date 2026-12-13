@@ -190,6 +190,16 @@ def _parser() -> argparse.ArgumentParser:
     jp.add_argument("--model", default=None, help="Anthropic model (default claude-haiku-5-5)")
     jp.add_argument("--pairwise-dir", type=Path, default=paired_command.DEFAULT_PAIRWISE_DIR)
 
+    jpv = sub.add_parser(
+        "judge-pair-validate", help="measure the pairwise judge against the owner's choices (§39)"
+    )
+    jpv.add_argument(
+        "--labels-dir", type=Path, default=paired_command.DEFAULT_PAIRWISE_DIR / "labels"
+    )
+    jpv.add_argument("--runs-dir", type=Path, default=paired_command.DEFAULT_RUNS_DIR)
+    jpv.add_argument("--out", type=Path, default=paired_command.DEFAULT_PAIRWISE_VALIDATION)
+    jpv.add_argument("--model", default=None, help="Anthropic model (default claude-haiku-5-5)")
+
     pa = sub.add_parser(
         "paired", help="paired statistics for two sides of eval runs; no model (§39)"
     )
@@ -396,6 +406,18 @@ def main(
             )
         return judging.run_validate(
             paths=paths,
+            out_path=args.out,
+            model=args.model,
+            env=env,
+            client_factory=client_factory,
+            say=say,
+            err=err,
+        )
+
+    if args.command == "judge-pair-validate":
+        return pairwise_judging.run_validate_pairs(
+            labels_dir=args.labels_dir,
+            runs_dir=args.runs_dir,
             out_path=args.out,
             model=args.model,
             env=env,

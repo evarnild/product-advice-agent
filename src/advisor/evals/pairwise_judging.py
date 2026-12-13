@@ -199,3 +199,97 @@ def _run(
             return 1
         say(f"wrote {len(lines)} line(s) to {target}")
     return 0
+
+
+def run_validate_pairs(
+    *,
+    labels_dir: Path,
+    runs_dir: Path,
+    out_path: Path,
+    model: str | None,
+    env: Mapping[str, str] | None,
+    client_factory: ClientFactory,
+    say: Callable[[str], None],
+    err: TextIO,
+) -> int:
+    """B12: judge every owner-chosen pair whose reports are in `runs_dir`; write `validation.md`."""
+    try:
+        client, model_name = judging._client(env, model, client_factory)  # key before any call
+        template = pairwise.template()
+        rows: list[pairwise.PairRow] = []
+        skipped: list[str] = []
+        files = sorted(labels_dir.glob("*.jsonl")) if labels_dir.is_dir() else []
+        for file in files:
+            rows_before = len(rows)
+            _validate_file(file, runs_dir, client, template, rows, skipped, say)
+            say(f"{file.name}: {len(rows) - rows_before} pair(s) judged")
+    except (InputError, judging.InputError) as e:
+        print(e, file=err)
+        return 2
+    for line in skipped:
+        say(f"skipped {line}")
+    text = pairwise.validation_markdown(
+        rows,
+        model=model_name,
+        prompt_sha256=pairwise.template_sha256(template),
+        skipped=skipped,
+    )
+    try:
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        out_path.write_text(text, encoding="utf-8", newline="\n")
+    except OSError as e:
+        print(f"Could not write {out_path}: {e.strerror or e}", file=err)
+        return 1
+    trusted = pairwise.pair_agreement(rows).trusted
+    say(f"{'trusted' if trusted else 'not trusted'}: wrote {out_path}")
+    return 0
+
+
+def _validate_file(
+    file: Path,
+    runs_dir: Path,
+    client: ModelClient,
+    template: str,
+    rows: list[pairwise.PairRow],
+    skipped: list[str],
+    say: Callable[[str], None],
+) -> None:
+    stem_a, sep, stem_b = file.stem.partition("__")
+    if not sep or not stem_a or not stem_b:
+        skipped.append(f"{file.name}: the name is not <a>__<b>.jsonl")
+        return
+    reports: list[dict[str, Any]] = []
+    for stem in (stem_a, stem_b):
+        path = runs_dir / f"{stem}.json"
+        if not path.is_file():
+            skipped.append(f"{file.name}: report {stem}.json is not in {runs_dir}")
+            return
+        try:
+            reports.append(parse_report(paired_command.read_text(path)))
+        except ReportError as e:
+            raise InputError(f"{path}: {e}") from e
+    try:
+        labels = pairwise.parse_pair_labels(paired_command.read_text(file))
+    except pairwise.PairLabelError as e:
+        raise InputError(f"{file}: {e}") from e
+    cases = {c.case_id: c for c in pairwise.select_cases(reports[0], reports[1])[0]}
+    for case_id, label in labels.items():
+        ref = f"{file.stem}#{case_id}"
+        case = cases.get(case_id)
+        if case is None:
+            skipped.append(f"{ref}: the case is not judgeable in the two reports")
+        elif (label.answer_a, label.answer_b) != (case.answer_a, case.answer_b):
+            skipped.append(f"{ref}: the answers differ from the ones the owner chose between")
+        else:
+            result = judge_case(client, case, template)
+            say(outcome_line(ref, result))
+            rows.append(
+                pairwise.PairRow(
+                    ref,
+                    label.choice,
+                    label.note,
+                    result.outcome,
+                    result.consistent,
+                    result.reason,
+                )
+            )

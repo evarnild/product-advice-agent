@@ -15,6 +15,7 @@ import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from fractions import Fraction
 from pathlib import Path
 from typing import Any, Literal
 
@@ -226,7 +227,7 @@ def identical_outcome() -> Outcome:
 
 # --- The owner's choice (B11) ------------------------------------------------
 
-CHOICES = ("a", "b", "tie")
+CHOICES: tuple[Better, ...] = ("a", "b", "tie")
 
 
 class PairLabelError(ValueError):
@@ -314,3 +315,108 @@ def parse_pair_labels(text: str) -> dict[str, PairLabel]:
             raw["answer_b"],
         )
     return current
+
+
+# --- Agreement with the owner (B12, B13) -------------------------------------
+
+MIN_RATE = Fraction(4, 5)  # B13: at least 0.8 of the owner-decided pairs
+MIN_PAIRS = 30
+
+
+@dataclass(frozen=True)
+class PairRow:
+    """One owner-chosen pair and what the judge made of it."""
+
+    ref: str  # "<labels file stem>#<case id>"
+    owner: Better
+    owner_note: str
+    judge: Better | None  # None: a judge error
+    consistent: bool
+    judge_reason: str
+
+
+@dataclass(frozen=True)
+class PairAgreement:
+    table: Mapping[tuple[Better, Better], int]  # (owner, judge) -> count; errors not in it
+    errors: int
+    inconsistent: int
+    decided: int  # owner chose a side
+    hits: int  # the judge chose the same side
+    trusted: bool
+    reasons: tuple[str, ...]  # why not trusted; empty when trusted
+
+
+def pair_agreement(rows: Sequence[PairRow]) -> PairAgreement:
+    """B13: trusted when the judge chose the owner's side in at least 0.8 of the pairs where
+    the owner chose a side, over at least 30 such pairs. A judge tie or error is a miss; owner
+    ties are in the table and in no rate."""
+    table: dict[tuple[Better, Better], int] = {(o, j): 0 for o in CHOICES for j in CHOICES}
+    errors = inconsistent = decided = hits = 0
+    for row in rows:
+        if row.judge is None:
+            errors += 1
+        else:
+            table[(row.owner, row.judge)] += 1
+            if not row.consistent:
+                inconsistent += 1
+        if row.owner != "tie":
+            decided += 1
+            if row.judge == row.owner:
+                hits += 1
+    reasons: list[str] = []
+    if decided == 0:
+        reasons.append("no pair where the owner chose a side, so the agreement rate is undefined")
+    elif Fraction(hits, decided) < MIN_RATE:
+        reasons.append(f"agreement {hits / decided:.2f} ({hits}/{decided}) is below 0.80")
+    if decided < MIN_PAIRS:
+        reasons.append(f"{decided} owner-decided pairs; at least {MIN_PAIRS} are needed")
+    return PairAgreement(table, errors, inconsistent, decided, hits, not reasons, tuple(reasons))
+
+
+def _word(choice: Better | None) -> str:
+    return "ERROR" if choice is None else choice
+
+
+def validation_markdown(
+    rows: Sequence[PairRow],
+    *,
+    model: str,
+    prompt_sha256: str,
+    skipped: Sequence[str] = (),
+) -> str:
+    """B12: the report committed as `evals/pairwise/validation.md`."""
+    a = pair_agreement(rows)
+    verdict = "trusted" if a.trusted else "not trusted"
+    rate = "undefined" if a.decided == 0 else f"{a.hits / a.decided:.2f} ({a.hits}/{a.decided})"
+    ties = sum(1 for r in rows if r.owner == "tie")
+    lines = [
+        "# Judge validation: pairwise judge",
+        "",
+        f"**Verdict: {verdict}.**" + ("" if a.trusted else " " + "; ".join(a.reasons) + "."),
+        "",
+        f"- Model: {model}",
+        f"- Prompt sha256: {prompt_sha256}",
+        f"- Owner-chosen pairs: {len(rows)} ({a.decided} with a side, {ties} ties)",
+        f"- Agreement (owner chose a side, judge chose the same side / owner chose a side): {rate}",
+        f"- Judge errors: {a.errors} (counted as misses)",
+        f"- Order-inconsistent outcomes: {a.inconsistent}",
+        "",
+        "| | judge a | judge b | judge tie |",
+        "| --- | --- | --- | --- |",
+    ]
+    for owner in CHOICES:
+        cells = " | ".join(str(a.table[(owner, j)]) for j in CHOICES)
+        lines.append(f"| owner {owner} | {cells} |")
+    lines += ["", "## Disagreements and judge errors", ""]
+    wrong = [r for r in rows if r.judge != r.owner]
+    if not wrong:
+        lines.append("None.")
+    for r in wrong:
+        lines.append(f"- {r.ref}: owner {r.owner}, judge {_word(r.judge)}")
+        if r.owner_note.strip():
+            lines.append(f"  - owner: {r.owner_note.strip()}")
+        lines.append(f"  - judge: {r.judge_reason or '(no reason)'}")
+    if skipped:
+        lines += ["", "## Skipped", ""]
+        lines += [f"- {s}" for s in skipped]
+    return "\n".join(lines) + "\n"
