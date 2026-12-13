@@ -107,6 +107,9 @@ def test_a_trusted_markdown_is_read_as_trusted_by_the_trust_label():
     assert text.splitlines()[2] == "**Verdict: trusted.**"
     assert paired.trust_label(text, ["HASH"]) == "judge trusted"
     assert paired.trust_label(text, ["OTHER"]).startswith("advisory (the validation was of")
+    assert paired.trust_label(text, ["HASH", "OTHER"]) == (
+        "advisory (the validation was of a different prompt)"
+    )
     assert paired.trust_label(text, []) == (
         "advisory (no prompt hash to match the validation against)"
     )

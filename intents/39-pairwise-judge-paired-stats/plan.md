@@ -417,3 +417,10 @@ Test only. `trust_label("**Verdict: trusted.**\n", ["HASH"])` (no `Prompt sha256
 is asserted to give "advisory (no prompt hash to match the validation against)"; mutant
 M19b (`if not used:`) is killed, source restored by copy. P15 and the "Worth a look"
 items left alone.
+
+### 2026-12-14: review round 3 rework (implementer)
+
+Test only. `trust_label(trusted text, ["HASH", "OTHER"])` is asserted to give "advisory
+(the validation was of a different prompt)", proving B20's equality for mixed hashes.
+Mutant T3 (`if not used & {recorded[0]}:`) is killed, source restored by copy. T4, P15
+and the "Worth a look" items left alone.
