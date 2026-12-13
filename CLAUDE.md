@@ -35,6 +35,7 @@ uv run advisor-chat [--port N]  # the chat page on http://127.0.0.1:5300 (local,
 uv run advisor-analysis generate|view|taxonomy|counts|queue|import|judge|judge-validate  # error analysis on top of the evals (README.md; generate, taxonomy, judge and judge-validate call a model; queue and import need the three LANGFUSE_* variables)
 uv run advisor-eval [--repeat N]  # score the agent on evals/cases.jsonl with a real model (README.md "Evaluating answers"; --repeat 1..10 writes N reports; not part of verify)
 uv run advisor-analysis paired --a R.. --b R..  # paired statistics for two sides of runs (§39; no model; README.md "Paired statistics for two sides")
+uv run advisor-analysis judge-pair|view-pairs|judge-pair-validate  # pairwise judge of two runs (§39; judge-pair and judge-pair-validate call Anthropic; README.md "A pairwise judge for two runs")
 uv run advisor-analysis owes-run|baseline|compare|hashes  # does a change owe an eval run; the committed baseline; flips against it; do a report's hashes match the files (no model; README.md "Eval runs")
 ```
 
@@ -235,7 +236,13 @@ A report's content hashes read CRLF as LF (`content_sha256`, `hash_form: "lf"`, 
 integers, Wilson, per-case rates, pairing and the section texts; not in `CORE_CODE`, tested
 like core) and `evals/paired_command.py` is its I/O (reports, judgements, validation files;
 no model). `baseline.source_warnings` is the one place `compare` and `paired` build the
-"differs" warnings.
+"differs" warnings. `evals/pairwise.py` is pure (pair text, `PAIR_SCHEMA`, `parse_pair`, the
+both-order `outcome`, case selection, the pair label line, `pair_agreement` and
+`validation_markdown`; not in `CORE_CODE`) and `evals/pairwise_judging.py` is its I/O
+(`judge-pair`, `judge-pair-validate`; Anthropic only through `judging._client`); the
+`view-pairs` page is `make_pairs_app` in `view.py`, still the only FastHTML importer. The prompt
+is `src/advisor/evals/prompts/judge-pair.md`; committed data goes under `evals/pairwise/`
+(`<a>__<b>.jsonl`, `labels/`, `validation.md`).
 
 **Shared protocol** (neither core nor I/O): `tracer.py` holds the `Tracer`
 protocol and the no-op, SDK-free and without I/O, so the pure modules

@@ -1,5 +1,6 @@
 """The `advisor-analysis` command: generate | view | taxonomy | counts (§9), queue | import (§10),
-judge | judge-validate (§16, in `judging`).
+judge | judge-validate (§16, in `judging`), paired | judge-pair | view-pairs |
+judge-pair-validate (§39, in `paired_command` and `pairwise_judging`).
 
 Files, the model client, the clock and stdout live here. The pure parts are in
 `generate`, `coverage`, `labels`, `taxonomy` and `counts`; the viewer (the only

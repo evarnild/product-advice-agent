@@ -258,14 +258,81 @@ nothing: each section ends with a sentence, never a verdict on the change.
   some repeats and failed in others; with one report: "one run: per-case noise is
   not measured"); **3. judge-no-fit verdicts** (§16, from
   `evals/judgements/<report stem>.jsonl`, a case needing a verdict on both sides;
-  a report with no file is named). Section 3's header says "judge trusted" only
-  when `evals/judge/validation.md` says "**Verdict: trusted.**" and its prompt
-  sha256 is the one the judgements used; otherwise "advisory" with the reason.
+  a report with no file is named); **4. Pairwise preferences** (from
+  `evals/pairwise/`, below). Sections 3 and 4 each carry a trust label in their
+  header: "judge trusted" only when the judge's `validation.md`
+  (`evals/judge/validation.md`, `evals/pairwise/validation.md`) says
+  "**Verdict: trusted.**" and its prompt sha256 is the one the judgements used;
+  otherwise "advisory" with the reason (not trusted, missing, or a different prompt).
 - Within a side every report must have the same `provider`, `model` and three
   hashes (else exit 2 naming the field and the reports). Between the sides a
   difference is a warning in `compare`'s words. Cases pair by id; an id whose
   question differs is left out and listed; ids on one side only are counted; no
   shared case is exit 2.
+
+### A pairwise judge for two runs (§39)
+
+```
+uv run advisor-analysis judge-pair A.json B.json              # needs ANTHROPIC_API_KEY; costs cents
+uv run advisor-analysis judge-pair --a A1.json A2.json --b B1.json B2.json [--only id,id] [--model M]
+uv run advisor-analysis view-pairs A.json B.json [--port 5209]  # choose the better answer yourself
+uv run advisor-analysis judge-pair-validate                   # the judge against your choices
+```
+
+`judge-pair` asks Anthropic (`claude-haiku-5-5`; `--model` changes the model, never
+the provider) which of two answers to the same question serves the customer
+better. The judge sees the question once, then "Answer 1" and "Answer 2", each
+with the searches it ran, the rows they returned and its answer. It does not see
+the catalogue, the status or checks, the report, the model, the prompt or §16's
+verdict. The criterion and its six points are in
+`src/advisor/evals/prompts/judge-pair.md` (no examples). The reply is one JSON
+object `{"reason": ..., "better": "1" | "2" | "tie"}` (passed as a schema, read
+strictly with `json.loads`).
+
+- **Both orders, always.** Every case is asked twice, once with A as Answer 1
+  and once with B. The outcome is the side both orders name, `tie` when both say
+  tie, and `tie` marked `(order-inconsistent)` when they disagree, so position
+  bias can only make the judge less decisive, never pick a side. A judge error in
+  either order (a bad reply or a model error) is `error`, never a preference.
+- **Which cases.** Every id in both reports with the same question, whatever its
+  status, unless either side is `ERROR` ("not judged: error in a|b"); `--only`
+  narrows it. Identical answers (after stripping whitespace) are a `tie` with
+  "identical answers" and no call. The command first prints how many model calls
+  it will make (two per judged case), then `A|B|TIE|ERROR <case>: <reason>` per
+  case. Without `ANTHROPIC_API_KEY` it exits 2 before any call.
+- **`--a R1 R2 --b R1 R2`** judges A_k against B_k; the counts must be equal.
+  The same rules as `paired` apply to a side (one configuration) and to the sides
+  (differences are warnings; no shared case is exit 2).
+- **`evals/pairwise/<a stem>__<b stem>.jsonl`** (committed, rewritten whole on a
+  rerun): per case `case_id`, `a`, `b`, `outcome` (`a`, `b`, `tie`, or `null` for
+  an error), `consistent` (false only for an order-inconsistent tie), `orders`
+  (two `{first, better, reason}`), `model`, `prompt_sha256` (of the template) and
+  `judged_at`. No Langfuse score and no label is written.
+- **`view-pairs`** (127.0.0.1 only) shows each judgeable case as "Answer 1" and
+  "Answer 2", in an order fixed per case by a hash of the case id and the two
+  report stems, and never names the reports. Pick 1, 2 or tie, with an optional
+  note; each save appends a line to `evals/pairwise/labels/<a>__<b>.jsonl`
+  (committed): `case_id`, `choice` (`a`, `b` or `tie`, mapped back from what was
+  shown), `note`, `labelled_at`, `question`, `answer_a`, `answer_b`. The last line
+  for a case is the current choice.
+- **`judge-pair-validate`** judges, in both orders, every case with a current
+  choice in every file under `evals/pairwise/labels/` whose two reports are in
+  `evals/runs/` (others, and choices whose answers changed, are listed as skipped),
+  and writes `evals/pairwise/validation.md`: the 3 x 3 table (owner a/b/tie x
+  judge a/b/tie), judge errors, order-inconsistent outcomes, the model, the prompt
+  hash and each disagreement with your note and the judge's reason. **Trusted**
+  when, over the pairs where you chose a side, the judge chose the same side in at
+  least 0.8 of them (a judge tie or error is a miss) and there are at least 30
+  such pairs; otherwise not trusted, with the reasons. Your ties are in the table
+  and in no rate. It uses the same model calls as `judge-pair` (cents).
+
+**Section 4 of `paired`.** For each pair (A_k, B_k), up to the smaller repeat
+count, it reads `evals/pairwise/<a>__<b>.jsonl` (a file found as `<b>__<a>` is
+read with the sides swapped; a missing one is named with "run judge-pair"). Per
+case, the judgements preferring B minus those preferring A give B, A or tie;
+then B's wins, losses and ties over cases, the sign test on wins against losses,
+the Wilson 95 % interval of B's win rate over decided cases (ties left out, their
+share printed), and the counts of judge errors and order-inconsistent outcomes.
 
 ### Eval runs on every change that can move the answers
 
