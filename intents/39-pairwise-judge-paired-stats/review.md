@@ -1,6 +1,152 @@
 <!-- generated-by: product-advice-agent/review@0.2.0 -->
 # §39 review — Pairwise judging and paired statistics for two eval runs
 
+verdict: escalate
+tier: reviewed
+reviewed-commit: afff639
+main: d72126d
+round: 5
+sampled: no
+run: manual
+live-check: owed
+
+## Passes
+| # | Pass | Result |
+| --- | --- | --- |
+| 1 | Intent and plan match | pass. Three commits since 190e388: 8ebac39 (review.md), 987d4be (two tests: +12 lines in `tests/test_analysis_judge_pair.py`, +11 in `tests/test_analysis_paired.py`) and afff639 (a Progress entry below the marker in plan.md). `git diff 190e388 HEAD -- src/` is empty. Round 1's reading of the whole diff holds. |
+| 2 | Type check | pass. The only error is the owed live check, which is the owner's to clear (output below). |
+| 3 | Behaviour against the spec | pass. src/ is unchanged since round 4, so B1-B21 and AC1-AC11 carry over from round 4's 103-mutant sweep. B18.3 (an empty judgements file is not a missing one) and B8 (`--only` narrows the b-only ids too) are now pinned by tests. AC12 is the owner's manual check. No eval run is owed. |
+| 4 | Tests prove the behaviour | pass, with Worth-a-look survivors. Q26 is killed by `test_an_empty_judgement_file_is_not_a_missing_one` and P6 by `test_only_also_narrows_the_ids_only_in_b`. Neither new test passes vacuously (see below). J13 and T4 survive (Worth a look). P15, P24 and J15 are still equivalent on reading. |
+| 5 | Conventions | pass. Both new tests are pure, use the existing `paired_world` fixture and a fake judge, and make no socket or model call. |
+| 6 | Numbers in prose | pass. Progress says 1305 + 2 = 1307 pytest, which matches the measured count. check:intent's 3840 lines = round 4's 3817 + the 23 new test lines. The claim that the empty file is `"\n"` is asserted in the test, and it matches `judging.py:251`. |
+| 7 | Documentation | pass. README.md and CLAUDE.md are unchanged since round 2 and still describe the commands. |
+| 8 | Guardrails and hygiene | pass. ruff, format and mypy are clean. pyproject.toml and uv.lock are untouched. The new tests contain no key, token or user data. |
+| 9 | Repository-specific footguns | pass (the list is empty) |
+
+## Type check
+```
+> node scripts/check-intent.mjs
+type-check: FAIL (intent 39, feature)
+  error: A live check is owed and not recorded. Do the steps in intents/39-pairwise-judge-paired-stats/review.md → ## Live check, then set live_checked: <date> in intents/39-pairwise-judge-paired-stats/metadata.yml.
+  note:  22 file(s), 3840 line(s) changed outside intents/.
+```
+The only error is the live check that round 1 set as owed. It is the owner's to clear, not rework (`/review` step 1's exception).
+
+## Findings
+
+### Round 5
+- No new findings. The rework touched tests only, and both tests assert the right thing.
+  - **`test_an_empty_judgement_file_is_not_a_missing_one`**
+    - It asserts that the fixture file is exactly `"\n"`.
+    - It asserts that "no judgements file" is absent. This is the line that fails under Q26.
+    - It asserts "0 cases have a verdict on both sides", so section 3 was printed and the negative assertion is not vacuous.
+  - **`test_only_also_narrows_the_ids_only_in_b`**
+    - It gives b an id `q` that a lacks, and asserts that `--only y` prints no `q: not judged` line.
+    - It then runs without `--only` and asserts that `q: not judged: only in b` appears, so the negative assertion is not vacuous.
+
+### Round 4, resolution
+- **LOW** `src/advisor/evals/paired.py:293` Q26: resolved by 987d4be (killed, re-run by the coordinator and the reviewer).
+- **LOW** `src/advisor/evals/pairwise.py:124` P6: resolved by 987d4be (killed, re-run by both).
+- **LOW** `src/advisor/evals/pairwise_judging.py:258` J13: still survives. With the mutant, a labels file named `__b.jsonl` or `a__.jsonl` is skipped with the reason "report .json is not in <runs>" instead of "the name is not <a>__<b>.jsonl". It is skipped either way. Worth a look: add `__b.jsonl` beside `nodash.jsonl` in `tests/test_analysis_judge_pair_validate.py:234`.
+- **LOW** `src/advisor/evals/paired_command.py:155`: `pair_cases` runs before `side_check`. So a side whose reports differ, and that also shares no case with the other side, exits 2 with "share no case" instead of naming the field that differs (B21). Both exit 2. Worth a look.
+
+### Round 3, carried forward
+- **LOW** `src/advisor/evals/paired.py:197` T4: still survives. `splitlines()` already drops `\r`, and the writers add no trailing space, so only a hand-edited trailing space would change the label. Worth a look.
+
+### Worth a look (round 1, carried forward unchanged)
+- **LOW** `src/advisor/evals/paired.py:357`: the missing-pair hint prints `judge-pair {f.a} {f.b}` with report stems, but `judge-pair` takes file paths.
+- **LOW** `src/advisor/evals/paired_command.py:173`: an unwritable `--out` returns 2 after the text was printed. B15 says it "always exits 0 when it printed".
+- **LOW** `src/advisor/evals/paired.py:43`: `format_p` rounds half to even, so 0.0625 prints as 0.062. The docstring says so.
+- **LOW** `src/advisor/evals/pairwise_judging.py:194`: `judge-pair --only x` rewrites `<a>__<b>.jsonl` with only x, as B10 says. That is a trap when re-judging one case.
+
+### Judged equivalent
+- **P15** `pairwise.py:251`: B11 asks for a stable hash, not a particular parity.
+- **P24** `pairwise.py:80`: both forms replace every slot in one pass, with no backslash handling.
+- **J15** `pairwise_judging.py:150`: without a key the command still exits 2 before any model call. Only the order of two error messages differs.
+
+## Not checked
+- **The real Anthropic judge** (`judge-pair`, `judge-pair-validate`): whether `PAIR_SCHEMA` is accepted through `output_config.format`, whether real replies parse, and whether the two orders agree. Every test uses a fake (rule 3).
+- **`view-pairs` in a real browser:** the buttons, the note field, Next/Previous, and the blinding as a person sees it.
+- **`advisor-eval --repeat N` on a real model,** and the `repeat:<k>` / `run:<stamp>` tags in a real Langfuse.
+- **AC12,** the owner's manual check. `evals/pairwise/` does not exist yet.
+- **Mutation scope this round:**
+  - Only Q26, P6, J13 and T4 were re-run.
+  - Round 4's 103-mutant sweep was not repeated, because src/ is unchanged since then and an added test cannot revive a killed mutant.
+  - P15, P24 and J15 were re-read, not re-run.
+  - The kit tests and ruff/mypy were not run per mutant.
+- **Edge cases not reviewed:** two reports with the same stem in different directories, and repeats in one side made with different `--only` selections.
+
+## Live check
+- **owed:** rule 3, for Not-checked items 1-3: real model output through the Anthropic structured-output API, the `view-pairs` UI in a browser, and the `repeat:<k>` tags. No rule-1 path is touched.
+- **steps:** run these in the worktree `C:/Users/eric/src/product-advice-agent-wt/39-pairwise-judge-paired-stats`, with Ollama running and `ANTHROPIC_API_KEY` in `.env`. The paid part costs cents.
+  1. `uv run advisor-eval --repeat 2 --only gps-watch,nc-headphones-under-200`. You should see:
+     - per-repeat PASS/FAIL lines;
+     - two `report:` lines, `evals/runs/<group>-ollama-r1.json` and `-r2.json`, with the same `<group>`;
+     - a last line `<p>/<t> passed over 2 repeats`.
+
+     With the `LANGFUSE_*` variables set, the traces carry `repeat:1` / `repeat:2` and `run:<stamp>`.
+  2. Run the same command with `--model <another local model>` (or `--provider anthropic`) for side B. Its group stamp differs from A's.
+  3. `uv run advisor-analysis judge-pair evals/runs/<A-r1>.json evals/runs/<B-r1>.json` (paths, not stems). You should see:
+     - a first line `N model call(s) to make` (2 per judged case);
+     - `A|B|TIE <case>: <reason>` lines, with no `ERROR` from a schema rejection or a parse failure;
+     - `evals/pairwise/<A-r1>__<B-r1>.jsonl` written, with two `orders` per case.
+  4. `uv run advisor-analysis view-pairs evals/runs/<A-r1>.json evals/runs/<B-r1>.json`.
+     - It prints `serving http://127.0.0.1:5209 (choices: evals/pairwise/labels/<A-r1>__<B-r1>.jsonl); Ctrl+C stops it`.
+     - Open the page and pick 1, 2 or tie on both cases, with a note.
+     - The page never names the reports, the models or the PASS/FAIL statuses.
+     - The side shown as "1" can differ between cases.
+     - The labels file gains one line per save, with `choice` set to a, b or tie.
+  5. `uv run advisor-analysis judge-pair-validate`.
+     - It writes `evals/pairwise/validation.md` with the 3x3 table and "**Verdict: not trusted.**" plus the reasons (fewer than 30 pairs).
+     - The last stdout line is `not trusted: wrote evals/pairwise/validation.md`.
+  6. `uv run advisor-analysis paired --a evals/runs/<A-r1>.json evals/runs/<A-r2>.json --b evals/runs/<B-r1>.json evals/runs/<B-r2>.json`. You should see four sections, in this order: code checks, noise, judge-no-fit verdicts, pairwise.
+     - Noise is measured per side.
+     - Section 3 says "no judgements file for … (run advisor-analysis judge on it)".
+     - Section 4 reads the r1 pair and names the missing r2 pair.
+- **you should see:** what each step lists. A schema rejection, an unparsed reply, a report or model named on the page, or a crash is a defect: leave `live_checked:` empty and send the change back.
+
+## Eval run
+- not owed (no listed path). `uv run advisor-analysis owes-run --base main` printed "not owed (no listed path changed)" at afff639.
+
+## Verified myself vs. taken on trust
+**Coordinator, re-run** (worktree at afff639):
+- **`npm run update-branch -- 39`:** "branch contains main at d72126d", exit 0.
+- **`npm run verify`:**
+  - The first run exited 1 on the known flaky timing test `scripts/remote-io.test.mjs` (5127 ms against a 3000 ms bound, under load), which §39 does not touch.
+  - The re-run exited 0: kit 500/500, ruff "All checks passed!", "270 files already formatted", mypy "no issues found in 38 source files", "1307 passed".
+- **`npm run check:intent`:** FAIL, with only the owed-live-check error (22 files, 3840 lines), as pasted above.
+- **Mutants** (full pytest each; file backed up by copy and restored by copy with a byte-equal assert; `git status --short` clean after):
+
+  | Mutant | Result | Killing test |
+  | --- | --- | --- |
+  | T3 | killed | `test_analysis_judge_pair_validate::test_a_trusted_markdown_is_read_as_trusted_by_the_trust_label` |
+  | Q26 | killed | `test_analysis_paired::test_an_empty_judgement_file_is_not_a_missing_one` |
+  | P6 | killed | `test_analysis_judge_pair::test_only_also_narrows_the_ids_only_in_b` |
+  | J13 | survived | 1307 passed |
+  | T4 | survived | 1307 passed |
+
+  These match the reviewer's and the implementer's results.
+- **`npm run sdlc:scan -- --sample-due manual --exclude 39`:** "nth attested manual change = 1, every 5, sampled: no".
+
+**Reviewer agent** (same worktree and commit; `git status --short` empty before and after):
+- `npm run verify` exited 0 on the first run (500/500, 1307 passed).
+- `check:intent` gave the same FAIL (live check only).
+- `owes-run --base main`: not owed.
+- `git ls-remote origin 'refs/heads/feat/39*'` is empty, so nothing was pushed.
+- Q26, P6, J13 and T4 gave the results above.
+- It read both new tests and the code under them.
+- It checked the live-check details against the code: port 5209 at `analysis.py:77`, the judge model at `analysis.py:191,202`, and both case ids in `evals/cases.jsonl`.
+
+**Taken on trust:**
+- Round 4's 98 killed mutants, the escaping probe, the `--repeat 1` byte-identity and the `compare` equality (src/ unchanged since then).
+- That the kit tests are unaffected by Python mutants.
+
+**Tier:** Attested by paths. Round 1's HIGH finding (M24) raised it to Reviewed (policy input 3), and a tier is never lowered. No finding needs rework, so the verdict is `escalate`: the owner reads the diff, does the live check, records `live_checked:`, then merges.
+
+# Round 4 (history)
+
+# §39 review — Pairwise judging and paired statistics for two eval runs
+
 verdict: rework
 tier: reviewed
 reviewed-commit: 190e388
