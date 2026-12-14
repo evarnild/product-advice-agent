@@ -8,7 +8,7 @@ review_tier:
 intent_accepted: 2026-12-13 by-agent    # owner: "accept 39 /auto 39"
 spec_accepted: 2026-12-13 by-agent    # owner: "accept 39 as it stands"
 plan_approved: 2026-12-13 by-agent    # auto: owner "accept 39 /auto 39" (auto_authorized 2026-12-13)
-live_checked:
+live_checked: 2026-12-14 by-agent    # owner: "live checked /deliver 39"
 merged:
 auto_authorized: 2026-12-13 by-agent    # owner: "accept 39 /auto 39"
 auto_round: 3
