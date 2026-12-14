@@ -424,3 +424,14 @@ Test only. `trust_label(trusted text, ["HASH", "OTHER"])` is asserted to give "a
 (the validation was of a different prompt)", proving B20's equality for mixed hashes.
 Mutant T3 (`if not used & {recorded[0]}:`) is killed, source restored by copy. T4, P15
 and the "Worth a look" items left alone.
+
+### 2026-12-14: review round 4 rework (implementer)
+
+Tests only, `src/` untouched. Added `test_an_empty_judgement_file_is_not_a_missing_one`
+(`tests/test_analysis_paired.py`: b1's judgements file is `"\n"`; no "no judgements file"
+line, "0 cases have a verdict on both sides") and `test_only_also_narrows_the_ids_only_in_b`
+(`tests/test_analysis_judge_pair.py`: report b has an id `q` that a lacks; `--only y`
+prints no "q: not judged" line, while without `--only` it prints "q: not judged: only in b").
+Mutant Q26 (`if not rows:`) is killed by the first, P6 (the `--only` filter dropped on
+b-only ids) by the second, each source restored by copy. Q26 and P6 closed; J13, P24 and
+J15 left alone.
