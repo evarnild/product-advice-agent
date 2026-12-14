@@ -222,3 +222,56 @@ def test_judging_langfuse_variables_match_the_tracing_module():
     from advisor.tracing import REQUIRED_ENV
 
     assert tuple(LANGFUSE_ENV) == tuple(REQUIRED_ENV)
+
+
+# --- §39: paired statistics and the pairwise judge ---------------------------
+
+
+def test_the_paired_and_pairwise_modules_load_no_web_framework_and_no_sdk():
+    result = _loads_none_of(
+        "advisor.evals.paired,advisor.evals.pairwise", _WEB + _SDKS + ("advisor.tracing",)
+    )
+    assert result.returncode == 0, result.stdout[:500] + result.stderr[-500:]
+
+
+def test_the_pairwise_io_modules_load_no_web_framework_sdk_or_tracing():
+    modules = "advisor.evals.paired_command,advisor.evals.pairwise_judging"
+    result = _loads_none_of(modules, _WEB + _SDKS + ("advisor.tracing",))
+    assert result.returncode == 0, result.stdout[:500] + result.stderr[-500:]
+
+
+def test_the_new_evals_modules_import_no_provider_or_tracing_library():
+    for name in ("paired", "pairwise", "paired_command", "pairwise_judging"):
+        path = SRC / "evals" / f"{name}.py"
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        imported = set()
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                imported.update(a.name for a in node.names)
+            elif isinstance(node, ast.ImportFrom) and node.module:
+                imported.add(node.module)
+        banned = {i for i in imported if i.split(".")[0] in {*_SDKS, *_WEB}}
+        assert not banned, (name, banned)
+        assert "advisor.tracing" not in imported, name
+
+
+def test_the_importer_sets_are_unchanged_by_the_pair_viewer():
+    # The pair page lives in view.py, so the web framework is still imported there only.
+    for package in _WEB:
+        assert _importers(package) == {"evals/view.py", "chat.py"}, package
+    assert _importers("anthropic") == {"models/anthropic_model.py"}
+    assert _importers("httpx") == {"models/ollama_model.py"}
+    assert _importers("langfuse") <= {"tracing.py"}
+
+
+def test_the_pair_modules_load_no_model_provider_until_a_command_builds_one():
+    # The command module loads without `advisor.models.anthropic_model`.
+    code = (
+        "import sys\n"
+        "import advisor.evals.analysis\n"
+        "bad = [m for m in sys.modules if m.endswith(('anthropic_model', 'ollama_model'))]\n"
+        "print(bad)\n"
+        "sys.exit(1 if bad else 0)\n"
+    )
+    result = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True)
+    assert result.returncode == 0, result.stdout[:500] + result.stderr[-500:]

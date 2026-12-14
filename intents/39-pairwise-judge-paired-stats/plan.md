@@ -336,3 +336,102 @@ Mutation guide (the test that fails if the line is mutated):
 <!-- The implementer appends here, one entry per phase: date, commits, what
 shipped, test counts, anything that diverged from the plan. Nothing above
 this line is the implementer's to edit. -->
+
+### 2026-12-13: steps 1-10 (implementer)
+
+Commits (one per step, in order): step 1 `84dc23f`, step 2 `8cbedeb`, step 3
+`366adf9`, step 4 `cc0694b`, step 5 `fcbdaa1`, step 6 `277e1e5`, step 7 `e9551de`,
+step 8 `140af8c`, step 9 `5f76ec5`, step 10 (this branch's tip before the
+bookkeeping commit; see `git log`).
+
+- **1** `evals/paired.py`: `sign_test` (integers, `Fraction`), `format_p`,
+  `sign_sentence`, `wilson`, `rate`/`favour`, `side_check`, `between_warnings`,
+  `pair_cases`; `baseline.source_warnings` extracted from `compare` (same text).
+- **2** `advisor-eval --repeat N`: the per-repeat body is `_run_once`; N=1 is the
+  old path byte for byte (a test compares the two report files). `--repeat` outside
+  1..10 exits 2 before a client is built.
+- **3** `paired` sections 1-3 and the trust label; `paired_command.py` (I/O),
+  `tests/paired_world.py` (test tree helper).
+- **4** README and CLAUDE.md for `--repeat` and `paired`.
+- **5** `pairwise.py` (pair text, `PAIR_SCHEMA`, `parse_pair`, `outcome`,
+  `select_cases`), `prompts/judge-pair.md`; `judge.side_text` split out of
+  `judge.conversation` (same output).
+- **6** `pairwise_judging.py` and `judge-pair`.
+- **7** pair label line, `display_order`, `make_pairs_app` in `view.py`, `view-pairs`.
+- **8** `pair_agreement`, `validation_markdown`, `judge-pair-validate`.
+- **9** `paired` section 4 and its trust label.
+- **10** boundary tests; README and CLAUDE.md for the pairwise commands.
+
+Tests: 1304 passed in `uv run pytest` (was 1135 before step 1; +169). Kit tests: 500
+pass. Final `npm run verify` green; `npm run check:intent` type-check PASS.
+Mutants tried (each killed by the new tests, restored by copy): sign-test sum bound
+and the 6-case minimum, Wilson z, reversed-file swap, net sign in section 4, the
+order mapping, the order-inconsistent flag, identical-answers strip, the 30-pair
+and 0.8 bounds, a judge tie counted as a hit, the `repeat:<k>` tag, `MAX_REPEAT`,
+and `source_warnings` inversion.
+
+Divergences and choices (none changes the spec):
+
+- The paired command's I/O is a new `evals/paired_command.py` (the plan put it in
+  `analysis.py`); `analysis.py` only has the subparsers and a thin dispatch.
+- Between steps I ran `npm run verify:product` (the product half, which holds every
+  changed file) and the full `npm run verify` after steps 4 and 10; the kit half
+  (`node --test`, ~4 min) does not read Python. One kit test
+  (`runBounded: a survivor of the tree kill`, `scripts/remote-io.test.mjs`) failed
+  once under load after step 4 and passed alone and on the final full run.
+- Step 3's first commit was amended once (a line over the ruff limit in a test
+  helper) before step 4.
+- Defaults taken for the plan's two questions: the within-side check also applies
+  to the list form of `judge-pair`; `view-pairs` shows every judgeable case, no status.
+
+Assumptions beyond the plan:
+
+- `judge-pair --only` naming an id in neither report exits 2 (like `advisor-eval`).
+- In `judge-pair` lines, `consistent` is false only for an order-inconsistent tie; a
+  judge error has `consistent: true` and `outcome: null`.
+- `judge-pair-validate` skips a label whose stored answers differ from the reports'
+  (the owner chose between other answers) and lists it; the validation also lists
+  files with a bad name or a missing report.
+- With several pairs `judge-pair` prints `pair k: <a> (a) against <b> (b)` before
+  each block and writes one file per pair.
+- The tool-call count line is the first output line, before any warning.
+- p values print with Python's `.3f` (half to even on an exact tie, so 0.0625 prints
+  `0.062`; the exact fraction is tested).
+- In section 1 the passed/total per repeat and the ERROR count are over the paired
+  cases (the ids that survive the question and one-side-only rules).
+
+### 2026-12-14: review round 1 rework (implementer)
+
+Tests only, no behaviour change. (1) The noise test now has a repeated side with a
+case at 0/3 and others at 3/3 and asserts neither is listed (count 1 of 12). (2)
+`display_order`'s test varies the b stem too. (3) `judge.conversation` is pinned to
+its exact text. (4) `trust_label(trusted validation, [])` asserts "no prompt hash to
+match the validation against". (5) The test count above is corrected to 1135 before
+step 1 (+169). Mutants killed, restored by copy: M24 (`0 <= r[0]`), P14 (b stem
+dropped from the hash), G1 (`\n\n` to `\n`), M19 (dropping `or not used`). The four
+"Worth a look" items were left alone.
+
+### 2026-12-14: review round 2 rework (implementer)
+
+Test only. `trust_label("**Verdict: trusted.**\n", ["HASH"])` (no `Prompt sha256` line)
+is asserted to give "advisory (no prompt hash to match the validation against)"; mutant
+M19b (`if not used:`) is killed, source restored by copy. P15 and the "Worth a look"
+items left alone.
+
+### 2026-12-14: review round 3 rework (implementer)
+
+Test only. `trust_label(trusted text, ["HASH", "OTHER"])` is asserted to give "advisory
+(the validation was of a different prompt)", proving B20's equality for mixed hashes.
+Mutant T3 (`if not used & {recorded[0]}:`) is killed, source restored by copy. T4, P15
+and the "Worth a look" items left alone.
+
+### 2026-12-14: review round 4 rework (implementer)
+
+Tests only, `src/` untouched. Added `test_an_empty_judgement_file_is_not_a_missing_one`
+(`tests/test_analysis_paired.py`: b1's judgements file is `"\n"`; no "no judgements file"
+line, "0 cases have a verdict on both sides") and `test_only_also_narrows_the_ids_only_in_b`
+(`tests/test_analysis_judge_pair.py`: report b has an id `q` that a lacks; `--only y`
+prints no "q: not judged" line, while without `--only` it prints "q: not judged: only in b").
+Mutant Q26 (`if not rows:`) is killed by the first, P6 (the `--only` filter dropped on
+b-only ids) by the second, each source restored by copy. Q26 and P6 closed; J13, P24 and
+J15 left alone.

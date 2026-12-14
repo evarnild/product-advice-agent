@@ -15,14 +15,14 @@ import json
 import sys
 import traceback
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, TextIO
 
 from advisor.agent import SYSTEM_PROMPT_PATH, answer_question, search_tool
 from advisor.catalogue import DEFAULT_CATALOGUE_PATH, CatalogueError, load_catalogue
-from advisor.config import DEFAULT_MODELS, ConfigError, load_env, load_settings
+from advisor.config import DEFAULT_MODELS, ConfigError, Settings, load_env, load_settings
 from advisor.evals.baseline import HASH_FORM, content_sha256
 from advisor.evals.cases import Case, CaseFileError, parse_cases
 from advisor.evals.score import Check, score
@@ -53,6 +53,7 @@ def content_hashes(cases: bytes) -> dict[str, str]:
 
 DEFAULT_CASES = Path("evals") / "cases.jsonl"
 DEFAULT_REPORT_DIR = Path("evals") / "runs"
+MAX_REPEAT = 10
 
 # The same three names as `advisor.tracing.REQUIRED_ENV` (a test compares them).
 # Importing that constant would load `langfuse`, which an unconfigured run must
@@ -190,6 +191,12 @@ def _parser() -> argparse.ArgumentParser:
         help="model provider for this run (overrides ADVISOR_MODEL_PROVIDER)",
     )
     p.add_argument("--model", help="model name (overrides ADVISOR_MODEL)")
+    p.add_argument(
+        "--repeat",
+        type=int,
+        default=1,
+        help="run the selected cases this many times (1..10); each repeat is its own report",
+    )
     p.add_argument("--debug", action="store_true", help="show tracebacks")
     return p
 
@@ -222,6 +229,8 @@ def main(
     reconfigure = getattr(out, "reconfigure", None)
     if reconfigure is not None:
         reconfigure(encoding="utf-8", errors="replace")
+    if args.repeat < 1 or args.repeat > MAX_REPEAT:
+        return fail(f"--repeat must be from 1 to {MAX_REPEAT}", 2)
 
     try:
         catalogue = load_catalogue()
@@ -270,9 +279,73 @@ def main(
             return fail(str(e), 2)
     client = client_factory(settings.provider, settings.model, api_key=api_key, base_url=base_url)
 
+    tool = search_tool(catalogue)
+    group: str | None = None
+    total_passed = total_cases = 0
+    code = 0
+    for k in range(1, args.repeat + 1):
+        one = _run_once(
+            args=args,
+            cases=cases,
+            raw=raw,
+            settings=settings,
+            client=client,
+            tool=tool,
+            catalogue=catalogue,
+            full_env=full_env,
+            tracer_factory=tracer_factory,
+            now=now,
+            out=out,
+            err=err,
+            repeat=None if args.repeat == 1 else (k, args.repeat),
+            group=group,
+        )
+        if one.code is not None and one.counts is None:  # aborted or could not write
+            return one.code
+        assert one.counts is not None
+        group = one.group
+        total_passed += one.counts[0]
+        total_cases += one.counts[1]
+        if one.code:
+            code = 1
+    if args.repeat > 1:
+        print(f"{total_passed}/{total_cases} passed over {args.repeat} repeats", file=out)
+    return code
+
+
+@dataclass(frozen=True)
+class _Once:
+    """One run of the selected cases: `code` is set when the run must end the command."""
+
+    code: int | None
+    counts: tuple[int, int] | None = None  # passed, total
+    group: str | None = None
+
+
+def _run_once(
+    *,
+    args: argparse.Namespace,
+    cases: Sequence[Case],
+    raw: bytes,
+    settings: Settings,
+    client: ModelClient,
+    tool: Any,
+    catalogue: Any,
+    full_env: Mapping[str, str],
+    tracer_factory: TracerFactory,
+    now: Callable[[], datetime],
+    out: TextIO,
+    err: TextIO,
+    repeat: tuple[int, int] | None,
+    group: str | None,
+) -> _Once:
+    def fail(message: str, code: int) -> _Once:
+        print(message, file=err)
+        return _Once(code)
+
     started = now()
     stamp = started.astimezone(UTC).strftime("%Y%m%dT%H%M%SZ")
-    tool = search_tool(catalogue)
+    group = group or stamp  # repeat 1's stamp names the group (B2)
     results: list[dict[str, Any]] = []
     for index, case in enumerate(cases):
         began = now()
@@ -282,6 +355,7 @@ def main(
             f"provider:{settings.provider}",
             f"model:{settings.model}",
             f"run:{stamp}",
+            *([f"repeat:{repeat[0]}"] if repeat else []),
             f"case:{case.id}",
         ]
         # §10 B4: the §9 dimensions, so the Tracing table filters on them.
@@ -328,6 +402,7 @@ def main(
         **content_hashes(raw),
         "hash_form": HASH_FORM,
         "started": started.isoformat(),
+        **({"repeat": {"group": group, "index": repeat[0], "of": repeat[1]}} if repeat else {}),
         "cases": results,
         "totals": {
             "total": len(results),
@@ -338,12 +413,14 @@ def main(
     }
     try:
         args.report_dir.mkdir(parents=True, exist_ok=True)
-        path = args.report_dir / f"{stamp}-{settings.provider}.json"
+        suffix = f"-r{repeat[0]}" if repeat else ""
+        name = f"{group}-{settings.provider}{suffix}.json"
+        path = args.report_dir / name
         path.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     except OSError as e:
         return fail(f"Could not write the report: {e.strerror or e}", 1)
     print(f"report: {path}", file=out)
-    return 0 if passed == len(results) else 1
+    return _Once(0 if passed == len(results) else 1, (passed, len(results)), group)
 
 
 def _record(

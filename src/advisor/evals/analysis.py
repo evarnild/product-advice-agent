@@ -1,5 +1,6 @@
 """The `advisor-analysis` command: generate | view | taxonomy | counts (§9), queue | import (§10),
-judge | judge-validate (§16, in `judging`).
+judge | judge-validate (§16, in `judging`), paired | judge-pair | view-pairs |
+judge-pair-validate (§39, in `paired_command` and `pairwise_judging`).
 
 Files, the model client, the clock and stdout live here. The pure parts are in
 `generate`, `coverage`, `labels`, `taxonomy` and `counts`; the viewer (the only
@@ -27,7 +28,7 @@ from typing import Any, TextIO
 
 from advisor.catalogue import CatalogueError, load_catalogue
 from advisor.config import ConfigError, load_env, load_settings
-from advisor.evals import judging
+from advisor.evals import judging, paired_command, pairwise_judging
 from advisor.evals import run as eval_run
 from advisor.evals import taxonomy as tax
 from advisor.evals.annotate import (
@@ -56,6 +57,7 @@ from advisor.evals.counts import counts_markdown
 from advisor.evals.coverage import sample_cells
 from advisor.evals.generate import case_lines, dumps_cases, generate, summary
 from advisor.evals.labels import LabelFileError, parse_labels
+from advisor.evals.pairwise import PairLabelError
 from advisor.evals.report import STATUSES, ReportError, parse_report
 from advisor.models import KNOWN_PROVIDERS, make_client
 from advisor.models.base import (
@@ -112,6 +114,16 @@ def _parser() -> argparse.ArgumentParser:
     v.add_argument("--port", type=int, default=DEFAULT_PORT)
     v.add_argument("--labels", type=Path, default=None, help="default evals/labels/<report>.jsonl")
 
+    vp = sub.add_parser(
+        "view-pairs", help="choose the better of two runs' answers per case in a local page (§39)"
+    )
+    vp.add_argument("a", type=Path)
+    vp.add_argument("b", type=Path)
+    vp.add_argument("--port", type=int, default=DEFAULT_PORT)
+    vp.add_argument(
+        "--labels", type=Path, default=None, help="default evals/pairwise/labels/<a>__<b>.jsonl"
+    )
+
     t = sub.add_parser("taxonomy", help="draft failure modes from the critiques of the fails")
     t.add_argument("labels", type=Path)
     t.add_argument("--out", type=Path, default=DEFAULT_DRAFT)
@@ -167,6 +179,48 @@ def _parser() -> argparse.ArgumentParser:
     jv = sub.add_parser("judge-validate", help="measure the judge against the owner's labels")
     _judge_options(jv)
     jv.add_argument("--out", type=Path, default=judging.DEFAULT_VALIDATION)
+
+    jp = sub.add_parser(
+        "judge-pair", help="judge which of two runs' answers is better, per case, both orders (§39)"
+    )
+    jp.add_argument("a_report", nargs="?", type=Path, metavar="a", help="report A")
+    jp.add_argument("b_report", nargs="?", type=Path, metavar="b", help="report B")
+    jp.add_argument("--a", type=Path, nargs="+", default=None, help="reports of side A")
+    jp.add_argument("--b", type=Path, nargs="+", default=None, help="reports of side B")
+    jp.add_argument("--only", default="", help="comma-separated case ids to judge")
+    jp.add_argument("--model", default=None, help="Anthropic model (default claude-haiku-5-5)")
+    jp.add_argument("--pairwise-dir", type=Path, default=paired_command.DEFAULT_PAIRWISE_DIR)
+
+    jpv = sub.add_parser(
+        "judge-pair-validate", help="measure the pairwise judge against the owner's choices (§39)"
+    )
+    jpv.add_argument(
+        "--labels-dir", type=Path, default=paired_command.DEFAULT_PAIRWISE_DIR / "labels"
+    )
+    jpv.add_argument("--runs-dir", type=Path, default=paired_command.DEFAULT_RUNS_DIR)
+    jpv.add_argument("--out", type=Path, default=paired_command.DEFAULT_PAIRWISE_VALIDATION)
+    jpv.add_argument("--model", default=None, help="Anthropic model (default claude-haiku-5-5)")
+
+    pa = sub.add_parser(
+        "paired", help="paired statistics for two sides of eval runs; no model (§39)"
+    )
+    pa.add_argument(
+        "--a", type=Path, nargs="+", required=True, help="reports of side A (or baseline)"
+    )
+    pa.add_argument(
+        "--b", type=Path, nargs="+", required=True, help="reports of side B (or baseline)"
+    )
+    pa.add_argument("--out", type=Path, default=None, help="also write the text to this file")
+    pa.add_argument("--runs-dir", type=Path, default=paired_command.DEFAULT_RUNS_DIR)
+    pa.add_argument("--baseline", type=Path, default=paired_command.DEFAULT_BASELINE)
+    pa.add_argument("--judgements-dir", type=Path, default=paired_command.DEFAULT_JUDGEMENTS_DIR)
+    pa.add_argument("--pairwise-dir", type=Path, default=paired_command.DEFAULT_PAIRWISE_DIR)
+    pa.add_argument(
+        "--judge-validation", type=Path, default=paired_command.DEFAULT_JUDGE_VALIDATION
+    )
+    pa.add_argument(
+        "--pairwise-validation", type=Path, default=paired_command.DEFAULT_PAIRWISE_VALIDATION
+    )
     return p
 
 
@@ -289,6 +343,23 @@ def main(
         (serve or run_server)(app, LOCAL_HOST, args.port)
         return 0
 
+    if args.command == "view-pairs":
+        pair_labels = args.labels or (
+            paired_command.DEFAULT_PAIRWISE_DIR / "labels" / f"{args.a.stem}__{args.b.stem}.jsonl"
+        )
+        from advisor.evals.view import make_pairs_app
+        from advisor.evals.view import serve as run_pair_server
+
+        try:
+            pairs_app = make_pairs_app(args.a, args.b, pair_labels, now)
+        except OSError as e:
+            return fail(f"Cannot read {e.filename or args.a}: {e.strerror or e}", 2)
+        except (UnicodeDecodeError, ReportError, PairLabelError) as e:
+            return fail(f"Cannot use {args.a}, {args.b} or {pair_labels}: {e}", 2)
+        say(f"serving http://{LOCAL_HOST}:{args.port} (choices: {pair_labels}); Ctrl+C stops it")
+        (serve or run_pair_server)(pairs_app, LOCAL_HOST, args.port)
+        return 0
+
     if args.command == "taxonomy":
         try:
             labels = parse_labels(args.labels.read_text(encoding="utf-8"))
@@ -340,6 +411,54 @@ def main(
             model=args.model,
             env=env,
             client_factory=client_factory,
+            say=say,
+            err=err,
+        )
+
+    if args.command == "judge-pair-validate":
+        return pairwise_judging.run_validate_pairs(
+            labels_dir=args.labels_dir,
+            runs_dir=args.runs_dir,
+            out_path=args.out,
+            model=args.model,
+            env=env,
+            client_factory=client_factory,
+            say=say,
+            err=err,
+        )
+
+    if args.command == "judge-pair":
+        a_side = [args.a_report] if args.a_report else (args.a or [])
+        b_side = [args.b_report] if args.b_report else (args.b or [])
+        positional = args.a_report is not None or args.b_report is not None
+        if (positional and (args.a or args.b)) or not a_side or not b_side:
+            return fail("name two reports (<a> <b>) or --a R.. --b R.., not both or neither", 2)
+        return pairwise_judging.run_judge_pair(
+            a=a_side,
+            b=b_side,
+            only=[i.strip() for i in args.only.split(",") if i.strip()] or None,
+            pairwise_dir=args.pairwise_dir,
+            model=args.model,
+            env=env,
+            client_factory=client_factory,
+            now=now,
+            say=say,
+            err=err,
+        )
+
+    if args.command == "paired":
+        return paired_command.run_paired(
+            a=args.a,
+            b=args.b,
+            out_path=args.out,
+            paths=paired_command.PairedPaths(
+                args.runs_dir,
+                args.baseline,
+                args.judgements_dir,
+                args.pairwise_dir,
+                args.judge_validation,
+                args.pairwise_validation,
+            ),
             say=say,
             err=err,
         )

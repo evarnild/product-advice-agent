@@ -451,3 +451,23 @@ def test_the_committed_split_is_valid_against_the_committed_labels():
         assert case_id.startswith(("gen-no-match-", "gen-budget-too-low-")), ref  # in scope
     split = parse_split(value, by_ref)
     assert 0 < len(split.few_shot) <= 8
+
+
+def test_conversation_is_pinned_to_its_exact_text():
+    tools = [
+        {
+            "name": "search_products",
+            "arguments": {"category": "headphones"},
+            "results": [{"id": "P-001"}],
+        }
+    ]
+    assert judge.conversation("q?", tools, "ans") == (
+        "Customer question: q?\n"
+        "\n"
+        "Searches the assistant ran:\n"
+        '1. search_products {"category": "headphones"}\n'
+        "   returned 1 product(s)\n"
+        '   - {"id": "P-001"}\n'
+        "\n"
+        "Assistant answer: ans"
+    )

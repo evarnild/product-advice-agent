@@ -53,6 +53,8 @@ from fasthtml.common import (
 )
 from starlette.responses import HTMLResponse, RedirectResponse, Response
 
+from advisor.evals import pairwise
+from advisor.evals.judge import side_text
 from advisor.evals.labels import LABELS, check_label, label_line, parse_labels
 from advisor.evals.report import STATUSES, parse_report
 
@@ -482,6 +484,122 @@ def make_app(
         if target is None:
             return RedirectResponse(f"/c/{quote(case_id)}?{f.query(saved='1')}", status_code=303)
         return RedirectResponse(f"/c/{quote(target['id'])}?{f.query()}", status_code=303)
+
+    return app
+
+
+def make_pairs_app(
+    a_path: Path,
+    b_path: Path,
+    labels_path: Path,
+    now: Callable[[], datetime] = lambda: datetime.now(UTC),
+) -> FastHTML:
+    """The pair viewer (§39 B11): each judgeable case with both sides as "1" and "2".
+
+    The display order is fixed per case by `pairwise.display_order`; the page never names
+    the reports. A save appends one line to `labels_path` with the choice mapped back to
+    "a", "b" or "tie". Raises OSError / ReportError / PairLabelError on bad files.
+    """
+    a_report = parse_report(a_path.read_text(encoding="utf-8"))
+    b_report = parse_report(b_path.read_text(encoding="utf-8"))
+    cases, _ = pairwise.select_cases(a_report, b_report)
+    by_id = {c.case_id: c for c in cases}
+    order = list(by_id)
+    stem_a, stem_b = a_path.stem, b_path.stem
+    labels = (
+        pairwise.parse_pair_labels(labels_path.read_text(encoding="utf-8"))
+        if labels_path.exists()
+        else {}
+    )
+    app = FastHTML(default_hdrs=False, pico=False, live=False, secret_key=secrets.token_hex(32))
+
+    def shown_choice(case_id: str) -> str:
+        """What the owner picked, in the order the page shows."""
+        label = labels.get(case_id)
+        if label is None:
+            return "not chosen yet"
+        if label.choice == "tie":
+            return "tie"
+        a_first = pairwise.display_order(case_id, stem_a, stem_b)
+        return "1" if (label.choice == "a") == a_first else "2"
+
+    def render(
+        case_id: str, *, saved: bool = False, error: str = "", status: int = 200
+    ) -> Response:
+        case = by_id[case_id]
+        a_first = pairwise.display_order(case_id, stem_a, stem_b)
+        first = (case.tools_a, case.answer_a) if a_first else (case.tools_b, case.answer_b)
+        second = (case.tools_b, case.answer_b) if a_first else (case.tools_a, case.answer_a)
+        here = order.index(case_id)
+        nxt = order[here + 1] if here + 1 < len(order) else None
+        prv = order[here - 1] if here > 0 else None
+        done = sum(1 for i in order if i in labels)
+        note = labels[case_id].note if case_id in labels else ""
+        form = Form(
+            Textarea(note, name="note", id="note", placeholder="note (optional)"),
+            Div(
+                Button("1 is better", type="submit", name="choice", value="1"),
+                Button("2 is better", type="submit", name="choice", value="2"),
+                Button("Tie", type="submit", name="choice", value="tie"),
+            ),
+            method="post",
+            action=f"/c/{quote(case_id)}/choice",
+            id="choice-form",
+        )
+        body = [
+            Header(H1(f"{here + 1} / {len(order)}", Span(f"  chosen {done}", cls="muted"))),
+            Nav(
+                A("Previous", href=f"/c/{quote(prv)}", id="prev") if prv else Span("Previous"),
+                A("Next", href=f"/c/{quote(nxt)}", id="next") if nxt else Span("Next"),
+            ),
+            *([Div(error, cls="error")] if error else []),
+            *([Div("Saved", cls="saved")] if saved else []),
+            H2(case_id),
+            P(Strong("Question: "), case.question),
+            H2("Answer 1"),
+            Pre(side_text(*first)),
+            H2("Answer 2"),
+            Pre(side_text(*second)),
+            H2("Which serves this customer better?"),
+            P("Current choice: ", Span(shown_choice(case_id))),
+            form,
+        ]
+        return HTMLResponse(_page(*body, title=case_id), status_code=status)
+
+    @_route(app, "get", "/")
+    def index() -> Response:
+        if not order:
+            return HTMLResponse(_page(P("No case is judgeable in both reports.")))
+        return RedirectResponse(f"/c/{quote(order[0])}", status_code=303)
+
+    @_route(app, "get", "/c/{case_id}")
+    def show(case_id: str, saved: str = "") -> Response:
+        if case_id not in by_id:
+            return HTMLResponse(_page(P(f"No case '{case_id}'.")), status_code=404)
+        return render(case_id, saved=bool(saved))
+
+    @_route(app, "post", "/c/{case_id}/choice")
+    def save_choice(case_id: str, choice: str = "", note: str = "") -> Response:
+        if case_id not in by_id:
+            return HTMLResponse(_page(P(f"No case '{case_id}'.")), status_code=404)
+        a_first = pairwise.display_order(case_id, stem_a, stem_b)
+        side = pairwise.choice_from_shown(choice, a_first)
+        if side is None:
+            return render(case_id, error="Choose 1, 2 or tie.", status=422)
+        case = by_id[case_id]
+        line = pairwise.pair_label_line(
+            case_id, side, note, now(), case.question, case.answer_a, case.answer_b
+        )
+        labels_path.parent.mkdir(parents=True, exist_ok=True)
+        with labels_path.open("a", encoding="utf-8", newline="\n") as fh:
+            fh.write(line)
+            fh.flush()
+        labels.update(pairwise.parse_pair_labels(line))
+        here = order.index(case_id)
+        target = order[here + 1] if here + 1 < len(order) else None
+        if target is None:
+            return RedirectResponse(f"/c/{quote(case_id)}?saved=1", status_code=303)
+        return RedirectResponse(f"/c/{quote(target)}", status_code=303)
 
     return app
 
