@@ -158,6 +158,18 @@ def test_only_narrows_the_set_and_an_unknown_id_exits_2(w):
     assert code == 2 and "nope" in err and client.prompts == []
 
 
+def test_only_also_narrows_the_ids_only_in_b(w):
+    ids = {"x": "PASS", "y": "FAIL", "z": "PASS"}
+    w.add_report("ra", ids, answers={i: f"A-{i}" for i in ids})
+    both = {**ids, "q": "PASS"}
+    w.add_report("rb", both, answers={i: f"B-{i}" for i in both})
+    code, out, _, _, _ = judge_pair(w, ["ra"], ["rb"], prefers_a, "--only", "y")
+    assert code == 0
+    assert "q: not judged" not in out
+    code, out, _, _, _ = judge_pair(w, ["ra"], ["rb"], prefers_a)
+    assert "q: not judged: only in b" in out
+
+
 def test_position_bias_is_a_consistent_flagged_tie_never_a_preference(w):
     two_reports(w)
     code, out, _, _, _ = judge_pair(w, ["ra"], ["rb"], lambda c, o, t: reply("1"))

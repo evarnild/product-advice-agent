@@ -119,6 +119,17 @@ def test_missing_judgement_file_is_named(w):
     assert "a: no judgements file" not in out
 
 
+def test_an_empty_judgement_file_is_not_a_missing_one(w):
+    w.add_report("a1", all_pass())
+    w.add_report("b1", all_pass())
+    w.add_judgements("a1", {"c1": True})
+    w.add_judgements("b1", {})  # what the judge writes when nothing was in scope: "\n"
+    assert (w.judgements / "b1.jsonl").read_text("utf-8") == "\n"
+    _, out, _ = w.paired(["a1"], ["b1"])
+    assert "no judgements file" not in out
+    assert "0 cases have a verdict on both sides" in out
+
+
 @pytest.mark.parametrize(
     ("setup", "label"),
     [
