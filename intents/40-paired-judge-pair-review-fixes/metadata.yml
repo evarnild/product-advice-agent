@@ -1,0 +1,19 @@
+# generated-by: product-advice-agent/intent@0.3.0
+id: 40
+slug: paired-judge-pair-review-fixes
+type: fix
+status: draft
+title: Fix §39's open review items in paired and judge-pair
+review_tier:
+intent_accepted:
+spec_accepted:
+plan_approved:
+live_checked:
+merged:
+auto_authorized:
+auto_round:
+auto_stopped:
+follows_up: 39
+links:
+  - intents/39-pairwise-judge-paired-stats    the change whose round-5 review findings this fixes
+blocked_by:
