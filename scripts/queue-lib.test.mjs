@@ -116,8 +116,108 @@ describe('queueLine and formatQueue', () => {
     expect(data.stopped[0]).toMatchObject({ id: 4, merged: null });
   });
 
+  it('carries the holder main records in the data, null when there is none', () => {
+    const data = queueData([{ ...entry(6, 'in-progress'), holder: 'ada@desk' }, entry(7, 'in-progress')]);
+    expect(data.inFlight.map((e) => e.holder)).toEqual(['ada@desk', null]);
+  });
+
   it('T6: carries auto in the data, empty for a manual intent', () => {
     const data = queueData([entry(6, 'in-progress', { auto_authorized: '2026-10-24', auto_round: '2' }), entry(7, 'in-progress')]);
     expect(data.inFlight.map((e) => e.auto)).toEqual(['auto · r2', '']);
+  });
+});
+
+describe('holder, where and origin', () => {
+  const held = (extra) => ({ ...entry(27, 'in-progress'), holder: 'ada@new-laptop', where: 'elsewhere', remote: { ahead: 0, behind: 1 }, staleDays: null, ...extra });
+  it('the line carries who holds it, here or elsewhere, and the origin note', () => {
+    expect(queueLine(held())).toContain('held ada@new-laptop  elsewhere  behind origin 1');
+    expect(queueLine(held({ remote: { ahead: 2, behind: 0 }, where: 'here' }))).toContain('held ada@new-laptop  here  unpushed 2');
+    expect(queueLine(held({ staleDays: 9, remote: null }))).toContain('elsewhere  stale 9d');
+    expect(queueLine(entry(8, 'in-progress'))).toContain('held by nobody');
+  });
+  it('says origin as the source, and leaves a finished intent without a holder text', () => {
+    expect(queueLine(held({ source: 'origin' }))).toMatch(/ origin$/);
+    expect(queueLine({ ...entry(9, 'done'), holder: 'ada@new-laptop', where: 'elsewhere' })).not.toContain('held');
+  });
+  it('--json has holder, where, remote and staleDays, null when unknown', () => {
+    const data = queueData([held({ staleDays: 9 }), entry(8, 'in-progress')]);
+    expect(data.inFlight[1]).toMatchObject({ holder: 'ada@new-laptop', where: 'elsewhere', remote: { ahead: 0, behind: 1 }, staleDays: 9 });
+    expect(data.inFlight[0]).toMatchObject({ holder: null, where: null, remote: null, staleDays: null });
+  });
+  it('carries an entry problem (the diverged line) into Problems, text and json', () => {
+    const e = held({ problems: ['\u00a727: b and origin/b have diverged; nothing is forced, decide which to keep'] });
+    expect(formatQueue([e])).toContain('Problems\n  \u00a727: b and origin/b have diverged');
+    expect(queueData([e]).problems).toContain('\u00a727: b and origin/b have diverged; nothing is forced, decide which to keep');
+  });
+});
+
+describe('live_checked in the data', () => {
+  it('says whether live_checked is recorded', () => {
+    const data = queueData([entry(6, 'in-review', { live_checked: '2026-12-01' }), entry(7, 'in-review', { live_checked: '' })]);
+    expect(data.inFlight.map((e) => e.live_checked)).toEqual([true, false]);
+  });
+});
+
+describe('blocked_by in the queue', () => {
+  const chain = () => [
+    entry(13, 'in-progress'),
+    entry(14, 'accepted', { blocked_by: ['13    needs the growth'] }),
+    entry(15, 'accepted', { blocked_by: ['14    cases on 500 products'] }),
+    entry(17, 'accepted', { blocked_by: ['15    reads its reports'] }),
+  ];
+  const lineOf = (text, id) => text.split(String.fromCharCode(10)).find((l) => l.trim().startsWith(`§${id}  `));
+
+  it('B5: prints direct open blockers, then the chain in parentheses, each once', () => {
+    const text = formatQueue(chain());
+    expect(lineOf(text, 17)).toContain('  blocked by §15 (§14, §13)  ');
+    expect(lineOf(text, 14)).toContain('  blocked by §13  ');
+    expect(lineOf(text, 13)).not.toContain('blocked by');
+  });
+
+  it('B5: drops cleared links from the chain', () => {
+    const entries = chain();
+    entries[1] = entry(14, 'accepted', { blocked_by: ['13    x'] });
+    entries[0] = { ...entry(13, 'done', { merged: 'abc1234' }, 0), mainMerged: true };
+    const text = formatQueue(entries);
+    expect(lineOf(text, 17)).toContain('  blocked by §15 (§14)  ');
+    expect(lineOf(text, 14)).not.toContain('blocked by');
+  });
+
+  it('B3: a merged: on a branch copy does not clear a blocker, main does', () => {
+    const branchCopy = { ...entry(13, 'done', { merged: 'abc1234' }, null, 'branch'), mainMerged: false };
+    expect(lineOf(formatQueue([branchCopy, entry(14, 'accepted', { blocked_by: ['13    x'] })]), 14)).toContain('blocked by §13');
+    const onMain = { ...entry(13, 'done', { merged: 'abc1234' }, 0), mainMerged: true };
+    expect(lineOf(formatQueue([onMain, entry(14, 'accepted', { blocked_by: ['13    x'] })]), 14)).not.toContain('blocked by');
+  });
+
+  it('B5: a cycle is one problem line and the queue still prints', () => {
+    const text = formatQueue([
+      entry(15, 'accepted', { blocked_by: ['17    x'] }),
+      entry(17, 'accepted', { blocked_by: ['15    y'] }),
+    ]);
+    expect(text).toContain(['Problems', '  blocked_by cycle: §15 -> §17 -> §15.', ''].join(String.fromCharCode(10)));
+    expect(text.match(/blocked_by cycle/g)).toHaveLength(1);
+    expect(lineOf(text, 17)).toContain('blocked by §15');
+  });
+
+  it('B4: broken records are problems naming the intent', () => {
+    const text = formatQueue([entry(18, 'accepted', { blocked_by: ['x    a', '18    b', '99    c'] })]);
+    expect(text).toContain('§18: blocked_by item "x    a": "x" is not an intent id (digits).');
+    expect(text).toContain('§18: blocked_by item "18    b": an intent cannot block itself.');
+    expect(text).toContain('§18: blocked_by names §99, which is on no branch.');
+    expect(formatQueue([entry(18, 'accepted', { blocked_by: ['99    c'] })], { knownIds: ['99'] })).not.toContain('Problems');
+  });
+
+  it('JSON carries blocked_by and blocked_by_open', () => {
+    const data = queueData(chain());
+    const e17 = data.inFlight.find((e) => e.id === 17);
+    expect(e17.blocked_by).toEqual([{ id: 15, reason: 'reads its reports' }]);
+    expect(e17.blocked_by_open).toEqual([15, 14, 13]);
+    expect(data.inFlight.find((e) => e.id === 13)).toMatchObject({ blocked_by: [], blocked_by_open: [] });
+    expect(data.problems).toEqual([]);
+  });
+
+  it('metadata without the field prints as before', () => {
+    expect(formatQueue([entry(1, 'accepted')])).not.toContain('blocked');
   });
 });
