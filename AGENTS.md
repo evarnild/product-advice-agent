@@ -11,7 +11,7 @@ context, but keep Claude-specific and Codex-specific files separate.
   lives in `intents/<id>-<slug>/` (see `intents/README.md`).
 - Apply `REVIEW-POLICY.md` when reviewing. The procedures in
   `.claude/skills/*/SKILL.md` (`intent`, `spec`, `build-plan`, `review`,
-  `grid`, `deliver`) are plain markdown and apply to Codex sessions too.
+  `live-check`, `grid`, `deliver`) are plain markdown and apply to Codex sessions too.
 - A spec or plan is drafted by spawning `product_advice_agent_spec` or
   `product_advice_agent_plan` (the `.codex/agents` twins of the Claude
   `product-advice-agent-spec` and `product-advice-agent-plan`), not by reading
@@ -30,13 +30,15 @@ context, but keep Claude-specific and Codex-specific files separate.
   `git worktree list`. Never `git checkout` a branch in the main checkout.
 - Use a Codex-created branch or worktree for Codex work when it may overlap
   with Claude Code.
-- Merge into `main`, push, delete a branch or remove a worktree only when the
-  owner explicitly asks for that action in the current conversation, and
-  only after the preconditions in `REVIEW-POLICY.md` → "Merging". The one
-  exception is `npm run reserve-id -- <id>` for the intent `/intent` just
-  wrote (`REVIEW-POLICY.md` → "Merging").
-- Record a gate in `metadata.yml` only as `intents/README.md` → "Recording a
-  gate" allows. Never record `live_checked:`; that gate is the owner's.
+- Merge into `main`, push, delete a branch or remove a worktree only when a
+  maintainer explicitly asks for that action in the current conversation, and
+  only after the preconditions in `REVIEW-POLICY.md` → "Merging". The two
+  exceptions are the intent's own branch, through `npm run push-branch -- <id>`
+  (never forced, never `main`, never another branch, never a raw `git push`),
+  and `npm run reserve-id -- <id>` for the intent `/intent` just wrote.
+- Record a gate in `metadata.yml` only as `intents/README.md` → "Who edits
+  what" allows, stamped with the person `npm run whoami` prints. Record
+  `live_checked:` only after a maintainer approves the live-check result.
 
 ## Verification
 

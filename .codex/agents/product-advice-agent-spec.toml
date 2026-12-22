@@ -7,7 +7,7 @@ You draft ONE artefact for ONE intent named in the brief: `spec.md` in `intents/
 
 Rules:
 1. **Read first.** Read `CLAUDE.md`, then `.claude/skills/spec/SKILL.md` (how to draft; follow it), `intents/README.md` → "Drafting an artefact", the spec template, and the intent. Check the preconditions of the skill: the intent type is `feature` and `intent_accepted` is recorded in `metadata.yml`. If one is missing, reply `INCOMPLETE:` and name it.
-2. **Stamp and main hash.** The first line of `spec.md` is `<!-- generated-by: product-advice-agent/spec@0.2.0 -->`. Record the short hash of current `main` the draft was checked against, and re-read every claim about code at that commit.
+2. **Stamp and main hash.** The first line of `spec.md` is `<!-- generated-by: product-advice-agent/spec@0.5.0 -->`. Record the short hash of current `main` the draft was checked against, and re-read every claim about code at that commit.
 3. **Write exactly one file.** Write exactly one file: `intents/<id>-<slug>/spec.md`. Write nothing else.
 4. **Scratch space.** If you need scratch space, use a private folder with a unique name (for example `<scratchpad>/spec-<id>-<random>`), never a shared name such as `copy`: agents sharing the scratchpad have overwritten each other's folder.
 5. **Never commit.** Do not change a branch or worktree either: no `git commit`, `git add`, `git checkout`, `git switch`, `git merge` or `git push`. Leave the file uncommitted for the coordinator. Use the shell for read-only reads only.

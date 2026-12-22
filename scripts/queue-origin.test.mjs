@@ -151,18 +151,21 @@ describe('--next-id and origin', { timeout: 120_000 }, () => {
   );
 
   it(
-    'AC8: the listing and --json do not fetch; --next-id does',
+    'AC8 (changed by kit 0.5.0): --no-fetch keeps the listing and --json offline; without it they fetch, as --next-id does',
     withSandbox(({ s, a, queue }) => {
       const fetchHead = join(s.git(a, 'rev-parse', '--absolute-git-dir'), 'FETCH_HEAD');
       // the clone's own fetch made a FETCH_HEAD; remove it and the remote-tracking refs to see what the commands do
       for (const ref of s.git(a, 'for-each-ref', '--format=%(refname)', 'refs/remotes').split('\n').filter(Boolean)) s.git(a, 'update-ref', '-d', ref);
       rmSync(fetchHead, { force: true });
-      queue(a, []);
-      queue(a, ['--json']);
+      queue(a, ['--no-fetch']);
+      queue(a, ['--json', '--no-fetch']);
       expect(existsSync(fetchHead)).toBe(false);
       expect(s.git(a, 'for-each-ref', 'refs/remotes')).toBe('');
-      queue(a, ['--next-id']);
-      expect(existsSync(fetchHead)).toBe(true); // positive control
+      for (const args of [[], ['--json'], ['--next-id']]) {
+        rmSync(fetchHead, { force: true });
+        queue(a, args);
+        expect(existsSync(fetchHead), args.join(' ')).toBe(true);
+      }
     }),
   );
 });

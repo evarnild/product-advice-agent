@@ -66,10 +66,10 @@ describe('kit texts: the number reservation (§28) is written down where each re
     expect(policy).toContain('Every other push stays on request');
     expect(policy).toContain('scripts/reserve-id.mjs');
   });
-  it('the intent skill is at 0.3.0 with no 0.2.0 stamp left', () => {
+  it('the intent skill is at 0.5.0 with no 0.3.0 stamp left', () => {
     const skill = read('.claude/skills/intent/SKILL.md');
-    expect(skill).toContain('intent@0.3.0');
-    expect(skill).not.toContain('intent@0.2.0');
+    expect(skill).toContain('intent@0.5.0');
+    expect(skill).not.toContain('intent@0.3.0');
   });
 });
 
@@ -107,7 +107,7 @@ describe('kit texts: spec and plan agents (§36)', () => {
   const CODEX_AGENTS = SPEC_PLAN_AGENTS.filter((f) => f.endsWith('.toml'));
   const kindOf = (f) => (f.includes('-spec.') ? 'spec' : 'plan');
   const SKILL_OF = { spec: '.claude/skills/spec/SKILL.md', plan: '.claude/skills/build-plan/SKILL.md' };
-  const STAMP = { spec: 'product-advice-agent/spec@0.2.0', plan: 'product-advice-agent/build-plan@0.2.0' };
+  const STAMP = { spec: 'product-advice-agent/spec@0.5.0', plan: 'product-advice-agent/build-plan@0.5.0' };
   const PHRASES = ['Write exactly one file', 'private folder with a unique name', 'Never commit', 'Never edit metadata.yml', 'Never record a gate', 'INCOMPLETE:', '250 words', 'Never decide a design point', 'options and a recommendation', 'the coordinator records `blocked_by:`', '`git switch`, `git merge` or `git push`'];
 
   it('AC1: each Claude file has name, description and tools in its frontmatter', () => {

@@ -152,8 +152,9 @@ def test_policy_path_list_equals_eval_paths():
 def test_report_format_has_eval_run_after_live_check():
     from pathlib import Path
 
-    policy = (Path(__file__).resolve().parents[1] / "REVIEW-POLICY.md").read_text(encoding="utf-8")
-    assert policy.index("\n## Live check\n") < policy.index("\n## Eval run\n")
+    template = Path(__file__).resolve().parents[1] / "intents" / "_templates" / "review.md"
+    layout = template.read_text(encoding="utf-8")
+    assert layout.index("\n## Live check\n") < layout.index("\n## Eval run\n")
 
 
 def test_content_sha256_is_the_same_for_lf_crlf_and_mixed():

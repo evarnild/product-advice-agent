@@ -14,33 +14,27 @@
 // `--next-id` first fetches origin, bounded at 10 s (`--no-fetch` skips it);
 // no origin or a failed fetch is a warning on stderr, never an error, and a
 // number with a different folder here and on origin is a clash line on
-// stderr. The listing and `--json` never fetch. The listing shows committed intents only (those on
-// main). `--json` prints the groups as data. The pure half is queue-lib.mjs.
+// stderr. The listing shows committed intents only (those on main, plus those
+// another computer pushed); it and `--json` also fetch origin first (15 s cap,
+// `--no-fetch` skips). `--json` prints the groups as data. The pure half is
+// queue-lib.mjs, the git half queue-io.mjs.
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { isMerged } from './blockers-lib.mjs';
-import { parseMetadata } from './intent-check-lib.mjs';
-import { clashLine, findClashes, formatQueue, idOfDir, nextId, pickSource, queueData, reservationIds } from './queue-lib.mjs';
+import { clashLine, findClashes, formatQueue, idOfDir, nextId, queueData, reservationIds } from './queue-lib.mjs';
+import { queueIo } from './queue-io.mjs';
 import { fetchOrigin, hasOrigin } from './remote-io.mjs';
-import { git, readIntentMetadataFromBranch } from './session-io.mjs';
+import { git } from './session-io.mjs';
+import { fetchOrigin as fetchForListing } from './branch-copy-io.mjs';
 
 const args = process.argv.slice(2);
 const root = git(process.cwd(), 'rev-parse', '--show-toplevel');
 const MAIN = 'main';
+const { tryGit, intentDirs, collectEntries, allIntentIds } = queueIo(root);
 
-/** `git`, or null when it fails (a missing path in a tree, say). */
-function tryGit(...a) {
-  try {
-    return git(root, ...a);
-  } catch {
-    return null;
-  }
-}
-
-/** Intent folder names (`47-slug`) in `ref`'s intents/ directory. */
-function intentDirs(ref) {
-  const out = tryGit('ls-tree', '--name-only', `${ref}:intents`);
-  return (out ?? '').split(/\r?\n/).filter((d) => /^\d+-/.test(d));
+// fetch first (not for --next-id), the failure line to stderr so --json stays JSON
+if (!args.includes('--next-id')) {
+  const fetched = fetchForListing(root, { noFetch: args.includes('--no-fetch') });
+  if (fetched.line) console.error(fetched.line);
 }
 
 /** Text of `path` as `main` has it plus the working copy here, so a branch's own edit counts. */
@@ -48,39 +42,6 @@ function textOf(path) {
   const onMain = tryGit('show', `${MAIN}:${path}`) ?? '';
   const file = join(root, path);
   return `${onMain}\n${existsSync(file) ? readFileSync(file, 'utf8') : ''}`;
-}
-
-/** Position of the merge commit `hash` on main's first-parent history, 0 = newest; null if not found. */
-function mergeRankFinder() {
-  const log = (tryGit('log', '--first-parent', '--format=%H', MAIN) ?? '').split(/\r?\n/).filter(Boolean);
-  return (hash) => {
-    if (!hash || hash.length < 7) return null;
-    const i = log.findIndex((h) => h.startsWith(hash));
-    return i < 0 ? null : i;
-  };
-}
-
-function collectEntries() {
-  const rankOf = mergeRankFinder();
-  const entries = [];
-  for (const dir of intentDirs(MAIN)) {
-    const id = dir.slice(0, dir.indexOf('-'));
-    const text = tryGit('show', `${MAIN}:intents/${dir}/metadata.yml`);
-    const mainMeta = text === null ? null : parseMetadata(text);
-    let found = null;
-    let conflict = false;
-    try {
-      found = readIntentMetadataFromBranch(root, id);
-    } catch {
-      conflict = true; // two local branches carry this id: say so, and show what main holds
-    }
-    const merged = found ? tryGit('merge-base', '--is-ancestor', found.branch, MAIN) !== null : false;
-    const picked = pickSource(mainMeta, found?.metadata ?? null, merged);
-    if (!picked) continue;
-    if (conflict) picked.source = 'branch conflict';
-    entries.push({ id, ...picked, mainMerged: isMerged(mainMeta), mergeRank: picked.metadata.status === 'done' ? rankOf(picked.metadata.merged) : null });
-  }
-  return entries;
 }
 
 /** Folder names (`47-slug`) of main, every local branch and the disk here. */
@@ -95,10 +56,6 @@ function localIntentDirs() {
     for (const dir of readdirSync(onDisk)) if (/^[0-9]+-/.test(dir)) dirs.add(dir);
   }
   return [...dirs];
-}
-
-function allIntentIds() {
-  return [...new Set(localIntentDirs().map((d) => idOfDir(d)))];
 }
 
 /** Every ref under refs/remotes/origin/ (full names; the origin/HEAD symref skipped). */
